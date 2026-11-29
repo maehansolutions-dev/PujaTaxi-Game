@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadGLTF } from './gltfCache.js';
-import { roadAngle, roadCenterX } from './roadLayout.js';
+import { getBridgeElevationY, roadAngle, roadCenterX } from './roadLayout.js';
 
 const DEFAULT_JETTA_GLB_URL = './models/volk_jetta.glb';
 const TARGET_LENGTH = 4.45;
@@ -352,7 +352,10 @@ function createJettaUnit(
       const microBob = Math.abs(Math.sin(time * 8.5)) * 0.008;
       const bodyRoll = -Math.sin(time * 1.0) * 0.014;
 
-      root.position.set(roadCenterX(carZ) + currentX, minGroundY + microBob, carZ);
+      const bridgeY = getBridgeElevationY(carZ);
+      const bridgePitch = Math.atan((getBridgeElevationY(carZ - 1) - getBridgeElevationY(carZ + 1)) * 0.5);
+      root.position.set(roadCenterX(carZ) + currentX, bridgeY + minGroundY + microBob, carZ);
+      root.rotation.x = bridgePitch;
       root.rotation.y = roadAngle(carZ);
       visual.rotation.z = bodyRoll;
     },

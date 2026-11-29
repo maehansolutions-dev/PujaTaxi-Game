@@ -551,30 +551,36 @@ function makeNightSkyCanvas() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
+  // Smooth deep night sky matching HORIZON_COLOUR (#0c121b) cleanly without harsh radial blobs
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#050810');
-  grad.addColorStop(0.42, '#0c1524');
-  grad.addColorStop(0.62, '#162030');
-  grad.addColorStop(0.76, '#1f232e');
-  grad.addColorStop(0.88, '#0c121b');
+  grad.addColorStop(0.0, '#070b12');
+  grad.addColorStop(0.45, '#0a101a');
+  grad.addColorStop(0.75, '#0c121b');
   grad.addColorStop(1.0, '#0c121b');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  const glows = [
-    { x: 85, y: 316, r: 88, c: 'rgba(255,176,74,0.65)' },
-    { x: 255, y: 324, r: 74, c: 'rgba(255,112,158,0.42)' },
-    { x: 430, y: 312, r: 104, c: 'rgba(255,194,96,0.72)' },
-    { x: 605, y: 324, r: 78, c: 'rgba(104,210,255,0.38)' },
-    { x: 775, y: 316, r: 92, c: 'rgba(255,168,68,0.65)' },
-    { x: 940, y: 320, r: 84, c: 'rgba(255,182,86,0.58)' },
-  ];
-  for (const g of glows) {
-    const rg = ctx.createRadialGradient(g.x, g.y, 4, g.x, g.y, g.r);
-    rg.addColorStop(0, g.c);
-    rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg;
-    ctx.fillRect(g.x - g.r, g.y - g.r, g.r * 2, g.r * 2);
+  // Subtle dither noise to eliminate 8-bit gradient banding in ACESFilmicToneMapping
+  const img = ctx.getImageData(0, 0, 1024, 512);
+  const d = img.data;
+  let seed = 13579;
+  for (let i = 0; i < d.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const n = ((seed & 3) - 1);
+    d[i] = Math.max(0, Math.min(255, d[i] + n));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Faint distant stars high in the night sky
+  for (let s = 0; s < 140; s++) {
+    seed = (seed * 16807) % 2147483647;
+    const sx = (seed / 2147483647) * 1024;
+    seed = (seed * 16807) % 2147483647;
+    const sy = (seed / 2147483647) * 210;
+    ctx.fillStyle = `rgba(210, 226, 255, ${0.18 + (s % 4) * 0.12})`;
+    ctx.fillRect(sx, sy, 1.5, 1.5);
   }
   return canvas;
 }
@@ -701,7 +707,7 @@ export function createWorld(scene, renderer) {
   const nightFog = new THREE.FogExp2(HORIZON_COLOUR, 0.0052);
   const dayFog = new THREE.Fog(DAY_HORIZON_COLOUR, CONFIG.fogNear, CONFIG.fogFar);
 
-  const nightSky = makeSkyTexture(makeNightSkyCanvas());
+  const nightSky = new THREE.Color(HORIZON_COLOUR);
   const daySky = makeSkyTexture(makeDaySkyCanvas());
   scene.background = nightSky;
   scene.fog = nightFog;
@@ -733,7 +739,7 @@ export function createWorld(scene, renderer) {
   scene.add(streetWarmLeft, streetWarmRight);
 
   const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x161b22, map: groundTexture, roughness: 0.9, fog: true });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), groundMaterial);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200, 16, 16), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.46;
   ground.receiveShadow = true;

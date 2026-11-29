@@ -1029,11 +1029,14 @@ export function createOpenWorldNetwork(scene, config) {
         n.nodeGroup.rotation.y = roadAngle(n.z);
         const inRiverBand = n.z <= GANGA_SOUTH_BANK_Z + 15 && n.z >= GANGA_NORTH_BANK_Z - 15;
         n.nodeGroup.visible = !inRiverBand && Math.abs(n.z - playerZ) < 200;
-        // Hide recycled west-side (-X) buildings/stalls/alley meshes when a node overlaps St. Paul's Cathedral (z = -520)
-        const overlapsStPaul = Math.abs(n.z - (-480)) < 14 || Math.abs(n.z - (-560)) < 14;
+        // Hide recycled west-side (-X) buildings/stalls/alley meshes when a node overlaps St. Paul's Cathedral (z = -520) or Howrah Station (z = -900)
+        const overlapsWestLandmark =
+          Math.abs(n.z - (-480)) < 14 ||
+          Math.abs(n.z - (-560)) < 14 ||
+          (n.z <= GANGA_NORTH_BANK_Z + 10 && n.z >= GANGA_NORTH_BANK_Z - 75);
         for (const child of n.nodeGroup.children) {
           if (child.position.x < -14) {
-            child.visible = !overlapsStPaul;
+            child.visible = !overlapsWestLandmark;
           }
         }
 

@@ -287,6 +287,8 @@ export function createHud(config, onCredit = () => {}) {
       targetCtx.fillText('GANGA RIVER', bX - 95 * scale, cy + (HOWRAH_BRIDGE_Z - playerZ) * scale);
       targetCtx.fillStyle = '#f7edd2';
       targetCtx.fillText('HOWRAH BRIDGE', bX + 75 * scale, cy + (HOWRAH_BRIDGE_Z - playerZ) * scale);
+      targetCtx.fillStyle = '#f29f8d';
+      targetCtx.fillText('HOWRAH STATION', cx + (-64 - playerX) * scale, cy + (GANGA_NORTH_BANK_Z - 32 - playerZ) * scale);
     }
 
     // Green GPS route along the road when a passenger is on board

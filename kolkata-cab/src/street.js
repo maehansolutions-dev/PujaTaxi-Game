@@ -401,6 +401,9 @@ export function createLandmarks(scene) {
   scene.add(flyover, bridge);
   return {
     update(playerZ, cameraX) {
+      const nearRealBridge = playerZ < -420;
+      flyover.visible = !nearRealBridge;
+      bridge.visible = !nearRealBridge;
       flyover.position.set(cameraX * 0.35, 0, playerZ - 116);
       bridge.position.set(cameraX * 0.22, -1, playerZ - 200);
     },

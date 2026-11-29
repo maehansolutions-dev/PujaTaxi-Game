@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadGLTF } from './gltfCache.js';
-import { roadAngle, roadCenterX } from './roadLayout.js';
+import { getBridgeElevationY, roadAngle, roadCenterX } from './roadLayout.js';
 
 const DEFAULT_BUS_MODELS = ['./models/bus1.glb', './models/bus2.glb'];
 const TARGET_LENGTH = 9.2;
@@ -342,7 +342,10 @@ function createBusUnit(
       const microBob = Math.abs(Math.sin(time * 7.0)) * 0.008;
       const bodyRoll = -Math.sin(time * 0.85) * 0.01;
 
-      root.position.set(roadCenterX(busZ) + currentX, minGroundY + microBob, busZ);
+      const bridgeY = getBridgeElevationY(busZ);
+      const bridgePitch = Math.atan((getBridgeElevationY(busZ - 1) - getBridgeElevationY(busZ + 1)) * 0.5);
+      root.position.set(roadCenterX(busZ) + currentX, bridgeY + minGroundY + microBob, busZ);
+      root.rotation.x = bridgePitch;
       root.rotation.y = roadAngle(busZ);
       visual.rotation.z = bodyRoll;
     },

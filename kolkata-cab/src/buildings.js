@@ -273,6 +273,11 @@ export function createBuildingLoopSystem(
           slot.root.visible = false;
           continue;
         }
+        // Keep the Howrah Station riverfront vista clear on the west (-1) side just past the bridge
+        if (slot.side === -1 && slot.z < GANGA_NORTH_BANK_Z && slot.z >= GANGA_NORTH_BANK_Z - 75) {
+          slot.root.visible = false;
+          continue;
+        }
         const inRange = slot.z <= playerZ + 60 && slot.z >= playerZ - 240;
         slot.root.visible = inRange;
         if (!inRange) continue;

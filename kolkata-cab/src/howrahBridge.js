@@ -16,22 +16,22 @@ function makeGangaWaterTexture() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  // Authentic muddy brownish-yellow Hooghly / Ganga silt tone
-  ctx.fillStyle = '#8b7646';
+  // Light pale silvery-cream / soft warm silt tone (matches sunlit Hooghly river water, not desert sand)
+  ctx.fillStyle = '#d4cfc2';
   ctx.fillRect(0, 0, 512, 512);
 
   let seed = 61234;
   const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-  // Flowing silt streaks & gentle surface ripples
-  for (let i = 0; i < 900; i++) {
+  // Flowing pale sky-silver ripples & soft silt current streaks
+  for (let i = 0; i < 950; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    const w = 18 + rand() * 68;
-    const h = 1.5 + rand() * 3.5;
-    ctx.fillStyle = rand() > 0.5
-      ? `rgba(164, 142, 88, ${0.06 + rand() * 0.12})`
-      : `rgba(88, 72, 40, ${0.07 + rand() * 0.14})`;
+    const w = 18 + rand() * 72;
+    const h = 1.5 + rand() * 3.2;
+    ctx.fillStyle = rand() > 0.45
+      ? `rgba(242, 240, 232, ${0.12 + rand() * 0.2})`
+      : `rgba(176, 168, 148, ${0.08 + rand() * 0.14})`;
     ctx.fillRect(x, y, w, h);
   }
 
@@ -75,6 +75,99 @@ function makeWaterNormalTexture() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(90, 10);
   tex.needsUpdate = true;
+  return tex;
+}
+
+function makeHowrahStationFacadeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Heritage terracotta red-brick body
+  ctx.fillStyle = '#b43529';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Subtle brick texture variation
+  let seed = 71021;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 1200; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,210,190,0.06)' : 'rgba(60,15,10,0.09)';
+    ctx.fillRect(rand() * 1024, rand() * 512, 8 + rand() * 18, 3 + rand() * 5);
+  }
+
+  // White rooftop parapet & dentil cornice
+  ctx.fillStyle = '#f2ede2';
+  ctx.fillRect(0, 0, 1024, 24);
+  ctx.fillStyle = '#cfc7b8';
+  for (let x = 8; x < 1024; x += 18) ctx.fillRect(x, 24, 9, 8);
+
+  const drawArchBay = (x, y, w, h, darkInterior = true) => {
+    const r = w * 0.42;
+    const cx = x + w * 0.5;
+    const cy = y + r + 4;
+    // White arch surround
+    ctx.fillStyle = '#f2ede2';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, Math.PI, 0);
+    ctx.lineTo(cx + r + 6, y + h);
+    ctx.lineTo(cx - r - 6, y + h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner recessed bay / warm-lit station interior
+    ctx.fillStyle = darkInterior ? '#2b2824' : '#3a342c';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI, 0);
+    ctx.lineTo(cx + r, y + h);
+    ctx.lineTo(cx - r, y + h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Window mullions / balcony rail
+    ctx.strokeStyle = 'rgba(240, 232, 215, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 6);
+    ctx.lineTo(cx, y + h);
+    ctx.moveTo(cx - r, y + h * 0.62);
+    ctx.lineTo(cx + r, y + h * 0.62);
+    ctx.stroke();
+  };
+
+  // Top floor smaller arched windows
+  for (let i = 0; i < 16; i++) drawArchBay(16 + i * 62, 48, 52, 74, true);
+  // 3rd & 2nd floor white-trimmed arched colonnade galleries
+  for (let i = 0; i < 12; i++) drawArchBay(16 + i * 83, 144, 70, 92, false);
+  for (let i = 0; i < 12; i++) drawArchBay(16 + i * 83, 254, 70, 96, false);
+  // Ground floor grand arched concourse portals
+  for (let i = 0; i < 8; i++) drawArchBay(18 + i * 124, 368, 108, 142, true);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeHowrahSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#7c1e16';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#f4e6c2';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 500, 116);
+  ctx.fillStyle = '#ffe599';
+  ctx.font = 'bold 46px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('HOWRAH STATION', 256, 76);
+  ctx.font = '600 20px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#f5eedc';
+  ctx.fillText('EASTERN & SOUTH EASTERN RAILWAY', 256, 106);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -124,11 +217,13 @@ export function createHowrahBridgeLandmark(scene) {
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex,
     normalMap: waterNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     color: 0xffffff,
-    roughness: 0.14,
-    metalness: 0.42,
-    envMapIntensity: 1.75,
+    emissive: 0x3a372f,
+    emissiveIntensity: 0.45,
+    roughness: 0.28,
+    metalness: 0.25,
+    envMapIntensity: 1.4,
   });
   waterMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
@@ -366,20 +461,109 @@ export function createHowrahBridgeLandmark(scene) {
   if (steelMesh.instanceColor) steelMesh.instanceColor.needsUpdate = true;
   bridgeRoot.add(steelMesh);
 
-  // 6. Night bridge illumination (cool-silver tower floodlights + warm deck lights)
-  const bridgeLights = [];
-  for (const lz of [-645, -750, -855]) {
-    const pl = new THREE.PointLight(lz === -750 ? 0xdbe8ff : 0xffe4b8, 36, 130, 1.2);
-    pl.position.set(0, HOWRAH_BRIDGE_DECK_Y + 18, lz);
-    group.add(pl);
-    bridgeLights.push(pl);
+  // 6. HOWRAH STATION along the north/Howrah riverbank (clearly visible from atop Howrah Bridge)
+  const stationGroup = new THREE.Group();
+  stationGroup.position.set(-82, 0, GANGA_NORTH_BANK_Z - 26); // West side of Howrah-end bank (-901)
+  stationGroup.rotation.y = 0.52; // Angled cleanly toward the taxi crossing Howrah Bridge
+  group.add(stationGroup);
+
+  const stationFacadeTex = makeHowrahStationFacadeTexture();
+  const stationFacadeMat = new THREE.MeshStandardMaterial({
+    map: stationFacadeTex,
+    emissiveMap: stationFacadeTex,
+    emissive: 0xffd2a8,
+    emissiveIntensity: 0.65,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const stationBrickMat = new THREE.MeshStandardMaterial({
+    color: 0xb43529,
+    emissive: 0x3b100c,
+    emissiveIntensity: 0.35,
+    roughness: 0.78,
+  });
+  const stationWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf2ede2,
+    emissive: 0x4a463d,
+    emissiveIntensity: 0.35,
+    roughness: 0.68,
+  });
+  const stationRoofMat = new THREE.MeshStandardMaterial({ color: 0x7b251c, roughness: 0.8 });
+
+  // Main 4-story red-and-white arched terminal building (116m wide, 28m tall, 26m deep)
+  const mainBuilding = new THREE.Mesh(new THREE.BoxGeometry(116, 28, 26), [
+    stationBrickMat,
+    stationBrickMat,
+    stationRoofMat,
+    stationBrickMat,
+    stationFacadeMat, // +Z faces South-East toward Ganga River & Howrah Bridge
+    stationFacadeMat,
+  ]);
+  mainBuilding.position.set(0, 14, 0);
+  mainBuilding.receiveShadow = true;
+  stationGroup.add(mainBuilding);
+
+  // Four projecting red-brick clock/corner towers with white trim & pyramidal roofs
+  for (const tx of [-50, -10, 14, 50]) {
+    const isCenterPair = Math.abs(tx) < 18;
+    const th = isCenterPair ? 37 : 34;
+    const tw = isCenterPair ? 9.5 : 10.5;
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, th, 11.5), stationBrickMat);
+    tower.position.set(tx, th * 0.5, 11.2);
+    tower.receiveShadow = true;
+
+    const band = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.8, 0.9, 12.2), stationWhiteMat);
+    band.position.set(tx, th - 0.6, 11.2);
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(tw * 0.78, 4.8, 4), stationRoofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(tx, th + 2.4, 11.2);
+
+    for (const wy of [10, 18, 26]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.54, 3.2, 0.5), stationWhiteMat);
+      win.position.set(tx, wy, 17.0);
+      stationGroup.add(win);
+    }
+    stationGroup.add(tower, band, roof);
+  }
+
+  // Rooftop illuminated "HOWRAH STATION" signboard
+  const signMat = new THREE.MeshStandardMaterial({
+    map: makeHowrahSignTexture(),
+    emissiveMap: makeHowrahSignTexture(),
+    emissive: 0xffd27a,
+    emissiveIntensity: 1.1,
+    roughness: 0.4,
+  });
+  const signMesh = new THREE.Mesh(new THREE.BoxGeometry(24, 5.2, 0.6), signMat);
+  signMesh.position.set(-28, 31.0, 12.8);
+  stationGroup.add(signMesh);
+
+  // Station forecourt apron
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(126, 0.24, 20), new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.85 }));
+  apron.position.set(0, 0.12, 22);
+  stationGroup.add(apron);
+
+  // 7. Bridge & Howrah Station night illumination (emissive-based to stay within WebGL PointLight shader limits)
+  const lampOrbMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
+  for (const lz of [-645, -700, -750, -800, -855]) {
+    for (const side of [-1, 1]) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), lampOrbMat);
+      orb.position.set(side * (trussX - 0.8), HOWRAH_BRIDGE_DECK_Y + 6.5, lz);
+      group.add(orb);
+    }
   }
 
   return {
     group,
     setNightMode(isNight) {
-      waterMat.color.setHex(isNight ? 0x423822 : 0xffffff);
-      for (const pl of bridgeLights) pl.intensity = isNight ? 36 : 0;
+      waterMat.color.setHex(isNight ? 0x858074 : 0xffffff);
+      waterMat.emissiveIntensity = isNight ? 0.45 : 0.08;
+      stationFacadeMat.emissiveIntensity = isNight ? 0.65 : 0.0;
+      stationBrickMat.emissiveIntensity = isNight ? 0.35 : 0.0;
+      stationWhiteMat.emissiveIntensity = isNight ? 0.35 : 0.0;
+      signMat.emissiveIntensity = isNight ? 1.15 : 0.25;
+      lampOrbMat.color.setHex(isNight ? 0xffe4b8 : 0x8b959e);
     },
     update(dt = 0.016, time = 0) {
       waterUniforms.uWaterTime.value = time;

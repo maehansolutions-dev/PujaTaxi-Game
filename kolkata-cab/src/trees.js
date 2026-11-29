@@ -208,7 +208,8 @@ export function createTreeSystem(
         t.root.position.set(roadCenterX(t.z) + t.baseX, footpathY, t.z);
         t.root.rotation.y = roadAngle(t.z);
         const overRiver = t.z <= GANGA_SOUTH_BANK_Z + 10 && t.z >= GANGA_NORTH_BANK_Z - 10;
-        t.root.visible = !overRiver && t.z <= playerZ + 35 && t.z >= playerZ - 160;
+        const inHowrahStationVista = t.side === -1 && t.z < GANGA_NORTH_BANK_Z && t.z >= GANGA_NORTH_BANK_Z - 70;
+        t.root.visible = !overRiver && !inHowrahStationVista && t.z <= playerZ + 35 && t.z >= playerZ - 160;
       }
     },
   };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadGLTF } from './gltfCache.js';
-import { roadAngle, roadCenterX } from './roadLayout.js';
+import { getBridgeElevationY, roadAngle, roadCenterX } from './roadLayout.js';
 
 const DEFAULT_GLB_URL = './models/autorickshaw.glb';
 const TARGET_LENGTH = 2.85;
@@ -306,7 +306,10 @@ function createAutoUnit(
       const bob = Math.abs(Math.sin(time * 9.5)) * 0.012;
       const roll = -Math.sin(time * 1.1) * 0.02;
 
-      root.position.set(roadCenterX(autoZ) + currentX, bob, autoZ);
+      const bridgeY = getBridgeElevationY(autoZ);
+      const bridgePitch = Math.atan((getBridgeElevationY(autoZ - 1) - getBridgeElevationY(autoZ + 1)) * 0.5);
+      root.position.set(roadCenterX(autoZ) + currentX, bridgeY + bob, autoZ);
+      root.rotation.x = bridgePitch;
       root.rotation.y = roadAngle(autoZ);
       visual.rotation.z = roll;
     },

@@ -194,6 +194,7 @@ const controls = {
   rpmBar: $('rpmBar'),
   odo: $('distanceValue'),
   camera: $('cameraButton'),
+  dayNight: $('dayNightButton'),
   viewLabel: $('viewLabel'),
   pause: $('pauseButton'),
   toast: $('toast'),
@@ -500,6 +501,38 @@ controls.closeBigMap?.addEventListener('click', () => toggleBigMap(false));
 controls.bigMapModal?.addEventListener('click', (event) => {
   if (event.target === controls.bigMapModal) toggleBigMap(false);
 });
+function syncDayNightButton(mode = road.getTimeOfDay()) {
+  if (!controls.dayNight) return;
+  const isDay = mode === 'day';
+  controls.dayNight.dataset.mode = isDay ? 'day' : 'night';
+  controls.dayNight.title = isDay ? 'Switch to night & rain (N)' : 'Switch to day (N)';
+  controls.dayNight.setAttribute('aria-label', isDay ? 'Switch to night and rain' : 'Switch to day');
+}
+function toggleTimeOfDay() {
+  const nextMode = road.getTimeOfDay() === 'night' ? 'day' : 'night';
+  road.setTimeOfDay(nextMode);
+  openWorld?.setNightMode(nextMode === 'night');
+  victoriaMemorial?.setNightMode(nextMode === 'night');
+  collegeStreet?.setNightMode(nextMode === 'night');
+  netajiMonument?.setNightMode(nextMode === 'night');
+  edenGardens?.setNightMode(nextMode === 'night');
+  stPaulsCathedral?.setNightMode(nextMode === 'night');
+  howrahBridge?.setNightMode(nextMode === 'night');
+  traffic.setRainEnabled(nextMode !== 'day');
+  renderer.toneMappingExposure = CONFIG.exposure;
+  bloomPass.strength = CONFIG.bloomStrength;
+  bloomPass.threshold = CONFIG.bloomThreshold;
+  if (nextMode === 'night') {
+    state.headlightsOn = true;
+  }
+  syncDayNightButton(nextMode);
+  showToast(
+    nextMode === 'day' ? 'PLEASANT DAYTIME' : 'KOLKATA NIGHTTIME',
+    nextMode === 'day' ? 'Clear sky & clouds · Press N for night' : 'Rain & streetlamps · Press N for day'
+  );
+}
+syncDayNightButton();
+controls.dayNight?.addEventListener('click', toggleTimeOfDay);
 controls.camera?.addEventListener('click', toggleCamera);
 controls.pause?.addEventListener('click', () => {
   state.paused = !state.paused;
@@ -555,28 +588,7 @@ window.addEventListener('keydown', (event) => {
       state.headlightsOn ? 'Press T to turn lights off' : 'Press T to turn lights on'
     );
   }
-  if (event.key.toLowerCase() === 'n' && !event.repeat) {
-    const nextMode = road.getTimeOfDay() === 'night' ? 'day' : 'night';
-    road.setTimeOfDay(nextMode);
-    openWorld?.setNightMode(nextMode === 'night');
-    victoriaMemorial?.setNightMode(nextMode === 'night');
-    collegeStreet?.setNightMode(nextMode === 'night');
-    netajiMonument?.setNightMode(nextMode === 'night');
-    edenGardens?.setNightMode(nextMode === 'night');
-    stPaulsCathedral?.setNightMode(nextMode === 'night');
-    howrahBridge?.setNightMode(nextMode === 'night');
-    traffic.setRainEnabled(nextMode !== 'day');
-    renderer.toneMappingExposure = CONFIG.exposure;
-    bloomPass.strength = CONFIG.bloomStrength;
-    bloomPass.threshold = CONFIG.bloomThreshold;
-    if (nextMode === 'night') {
-      state.headlightsOn = true;
-    }
-    showToast(
-      nextMode === 'day' ? 'PLEASANT DAYTIME' : 'KOLKATA NIGHTTIME',
-      nextMode === 'day' ? 'Clear sky & clouds · Press N for night' : 'Rain & streetlamps · Press N for day'
-    );
-  }
+  if (event.key.toLowerCase() === 'n' && !event.repeat) toggleTimeOfDay();
 });
 window.addEventListener('keyup', (event) => keys.delete(event.key));
 window.addEventListener('blur', () => {

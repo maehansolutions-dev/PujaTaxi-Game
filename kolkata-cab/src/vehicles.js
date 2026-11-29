@@ -1234,7 +1234,7 @@
 // // import * as THREE from 'three';
 // // import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// // const DEFAULT_MODEL_URL = './models/taxi.glb';
+// // const DEFAULT_MODEL_URL = './models/taxi_new.glb';
 // // const TARGET_LENGTH = 4.75;
 
 // // function makeGlowTexture(color, centerAlpha = 0.85) {
@@ -1468,7 +1468,7 @@
 // import * as THREE from 'three';
 // import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// const DEFAULT_MODEL_URL = './models/taxi.glb';
+// const DEFAULT_MODEL_URL = './models/taxi_new.glb';
 // const TARGET_LENGTH = 4.75;
 
 // function makeGlowTexture(color, centerAlpha = 0.9) {
@@ -1860,7 +1860,7 @@
 import * as THREE from 'three';
 import { loadGLTF } from './gltfCache.js';
 
-const DEFAULT_MODEL_URL = './models/taxi.glb';
+const DEFAULT_MODEL_URL = './models/taxi_new.glb';
 const TARGET_LENGTH = 4.75;
 
 function makeGlowTexture(color, centerAlpha = 0.9) {
