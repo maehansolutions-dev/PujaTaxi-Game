@@ -31,6 +31,9 @@ import {
   COLLEGE_CURVE_START_Z,
   COLLEGE_MERGE_Z,
   COLLEGE_STREET_X,
+  HOWRAH_BRIDGE_END_Z,
+  HOWRAH_BRIDGE_START_Z,
+  NETAJI_CROSSING_Z,
   VICTORIA_PLAZA_Z,
   VICTORIA_ROAD_X,
   VICTORIA_TURN_Z,
@@ -320,10 +323,31 @@ function buildTourRoute() {
     route.push({ x: collegeStreetCenterX(z) + mergeBias, z, maxSpeed: 76, indicator: null });
   }
 
-  // Leg 5: Continue onto the main road (left-hand lane) and stop cleanly
-  for (let z = COLLEGE_MERGE_Z - 18; z >= COLLEGE_MERGE_Z - 54; z -= 18) {
-    route.push({ x: roadCenterX(z) - 3.2, z, maxSpeed: z <= COLLEGE_MERGE_Z - 48 ? 0 : 82, indicator: null });
+  // Leg 5: Cross at z = -400 onto southbound main road and drive down to Netaji Statue (z = -240)
+  route.push({ x: roadCenterX(-400) - 3.5, z: -404, maxSpeed: 48, indicator: 'right' });
+  route.push({ x: roadCenterX(-400) + 4.0, z: -400, maxSpeed: 44, indicator: 'right' });
+  for (let z = -380; z <= -260; z += 28) {
+    route.push({ x: roadCenterX(z) + 4.0, z, maxSpeed: 84, indicator: null });
   }
+  // Smooth loop around Netaji Statue at z = -240 so statue sits on the right as we head north
+  const nx = roadCenterX(NETAJI_CROSSING_Z);
+  route.push({ x: nx + 4.8, z: NETAJI_CROSSING_Z - 6, maxSpeed: 48, indicator: 'left' });
+  route.push({ x: nx + 4.8, z: NETAJI_CROSSING_Z + 4.5, maxSpeed: 40, indicator: 'left' });
+  route.push({ x: nx - 4.2, z: NETAJI_CROSSING_Z + 4.5, maxSpeed: 40, indicator: 'left' });
+  route.push({ x: nx - 4.2, z: NETAJI_CROSSING_Z - 12, maxSpeed: 54, indicator: null });
+
+  // Leg 6: Main road northbound past St. Paul's Cathedral (left) and across Howrah Bridge (-595 to -905)
+  for (let z = -270; z >= HOWRAH_BRIDGE_END_Z - 20; z -= 26) {
+    route.push({ x: roadCenterX(z) - 3.6, z, maxSpeed: 86, indicator: null });
+  }
+
+  // Leg 7: U-turn at cross street just past Howrah Bridge (z = -960) and pull over before bridge starts
+  const ux = roadCenterX(-960);
+  route.push({ x: ux - 3.8, z: -954, maxSpeed: 48, indicator: 'right' });
+  route.push({ x: ux + 4.8, z: -960, maxSpeed: 40, indicator: 'right' });
+  route.push({ x: ux + 5.8, z: -948, maxSpeed: 48, indicator: null });
+  route.push({ x: roadCenterX(-928) + 6.2, z: -928, maxSpeed: 64, indicator: null });
+  route.push({ x: roadCenterX(-914) + 6.6, z: -914, maxSpeed: 0, indicator: null });
   return route;
 }
 
@@ -357,7 +381,7 @@ function setAutoDrive(enabled) {
     state.autoWaypointIndex = bestIdx;
     state.indicator = TOUR_ROUTE[bestIdx]?.indicator ?? null;
     setTaxiIndicators(taxi, state.indicator);
-    showToast('AUTO-TOUR ENGAGED', 'Victoria Memorial → College Street → Main Road');
+    showToast('AUTO-TOUR ENGAGED', 'Victoria → College St → Netaji → St. Paul\'s → Howrah Bridge');
   } else {
     state.autoPhase = 'route';
     state.autoTimer = 0;
@@ -398,7 +422,7 @@ function computeAutoDriveControl(dt) {
   if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 && distToFinal <= 2.6) {
     state.speed = 0;
     setAutoDrive(false);
-    showToast('TOUR COMPLETE', 'Back on the main road after Victoria & College Street');
+    showToast('TOUR COMPLETE', 'Crossed Howrah Bridge & parked by the roadside');
     return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
   }
 
