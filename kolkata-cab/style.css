@@ -37,6 +37,11 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 .day-night-btn[data-mode="night"] .icon-moon { display: none; }
 .day-night-btn[data-mode="day"] { color: #d6e4ff; }
 .day-night-btn[data-mode="day"] .icon-sun { display: none; }
+.music-btn { position: absolute; top: 30px; right: calc(100% + 6px); width: 24px; height: 24px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #f6c954; background: rgba(7, 14, 23, .65); border: 1px solid rgba(243, 189, 76, .35); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); pointer-events: auto; cursor: pointer; touch-action: manipulation; transition: border-color .15s, transform .15s, color .15s, opacity .15s; }
+.music-btn:hover { border-color: rgba(243, 189, 76, .8); transform: scale(1.06); }
+.music-btn svg { width: 13px; height: 13px; display: block; }
+.music-btn[data-playing="true"] .music-slash { display: none; }
+.music-btn[data-playing="false"] { color: #8b9bb0; border-color: rgba(139, 155, 176, .35); opacity: 0.78; }
 .minimap-card { width: 78px; padding: 5px; text-align: center; pointer-events: auto; cursor: pointer; transition: border-color .15s, transform .15s; }
 .minimap-card:hover { border-color: rgba(243, 189, 76, .75); transform: scale(1.03); }
 .minimap-card canvas { display: block; width: 60px; height: 60px; margin: auto; border-radius: 6px; pointer-events: none; }
@@ -168,6 +173,18 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
   }
 
   .day-night-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .music-btn {
+    top: 27px;
+    right: calc(100% + 5px);
+    width: 22px;
+    height: 22px;
+  }
+
+  .music-btn svg {
     width: 12px;
     height: 12px;
   }

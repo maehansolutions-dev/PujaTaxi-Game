@@ -99,12 +99,13 @@ export function roadAngle(z) {
 
 export function collegeStreetCenterX(z) {
   if (z >= COLLEGE_CURVE_START_Z) return COLLEGE_STREET_X;
-  if (z <= COLLEGE_MERGE_Z) return roadCenterX(z);
+  const mergeOffset = -4.8; // Aligns College Street centerline into main road's left carriageway beside the sidewalk
+  if (z <= COLLEGE_MERGE_Z) return roadCenterX(z) + mergeOffset;
   const span = COLLEGE_CURVE_START_Z - COLLEGE_MERGE_Z; // positive (110)
   const u = (COLLEGE_CURVE_START_Z - z) / span;
   const u2 = u * u;
   const u3 = u2 * u;
-  const x1 = roadCenterX(COLLEGE_MERGE_Z);
+  const x1 = roadCenterX(COLLEGE_MERGE_Z) + mergeOffset;
   // dz/du = -span, so dx/du at u=1 matches main roadSlope(COLLEGE_MERGE_Z) * (-span)
   const m1 = roadSlope(COLLEGE_MERGE_Z) * (-span);
   const h00 = 2 * u3 - 3 * u2 + 1;

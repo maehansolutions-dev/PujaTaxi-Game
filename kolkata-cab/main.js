@@ -228,6 +228,7 @@ const controls = {
   odo: $('distanceValue'),
   camera: $('cameraButton'),
   dayNight: $('dayNightButton'),
+  music: $('musicButton'),
   viewLabel: $('viewLabel'),
   pause: $('pauseButton'),
   autoDrive: $('autoDriveButton'),
@@ -317,17 +318,16 @@ function buildTourRoute() {
     route.push({ x: COLLEGE_STREET_X, z, maxSpeed: 84, indicator: null });
   }
 
-  // Leg 4: Follow College Street curve back onto the main road (-325 to -420)
+  // Leg 4: Follow College Street curve smoothly into the main road's left lane beside the sidewalk (-328 to -420)
   for (let z = COLLEGE_CURVE_START_Z - 18; z >= COLLEGE_MERGE_Z; z -= 18) {
-    const mergeBias = z <= -360 ? -2.6 * Math.min(1, (-360 - z) / 60) : 0;
-    route.push({ x: collegeStreetCenterX(z) + mergeBias, z, maxSpeed: 76, indicator: null });
+    route.push({ x: collegeStreetCenterX(z), z, maxSpeed: 74, indicator: null });
   }
 
-  // Leg 5: Cross at z = -400 onto southbound main road and drive down to Netaji Statue (z = -240)
-  route.push({ x: roadCenterX(-400) - 3.5, z: -404, maxSpeed: 48, indicator: 'right' });
-  route.push({ x: roadCenterX(-400) + 4.0, z: -400, maxSpeed: 44, indicator: 'right' });
-  for (let z = -380; z <= -260; z += 28) {
-    route.push({ x: roadCenterX(z) + 4.0, z, maxSpeed: 84, indicator: null });
+  // Leg 5: Cross at z = -400 intersection (median gap) onto +Z left lane and drive to Netaji Statue (z = -240)
+  route.push({ x: roadCenterX(-404) - 4.0, z: -404, maxSpeed: 46, indicator: 'right' });
+  route.push({ x: roadCenterX(-400) + 4.0, z: -400, maxSpeed: 42, indicator: 'right' });
+  for (let z = -380; z <= -260; z += 24) {
+    route.push({ x: roadCenterX(z) + 3.8, z, maxSpeed: 84, indicator: null });
   }
   // Smooth loop around Netaji Statue at z = -240 so statue sits on the right as we head north
   const nx = roadCenterX(NETAJI_CROSSING_Z);
@@ -821,8 +821,72 @@ function toggleTimeOfDay() {
 }
 syncDayNightButton();
 controls.dayNight?.addEventListener('click', toggleTimeOfDay);
+
+const MUSIC_TRACKS = [
+  { title: 'Echoes of Solitude', src: './music/Echoes%20of%20Solitude%20.wav' },
+  { title: 'Maa Elen Ghore', src: './music/Maa%20Elen%20Ghore%20.wav' },
+];
+const taxiRadio = new Audio(MUSIC_TRACKS[0].src);
+taxiRadio.preload = 'auto';
+taxiRadio.volume = 0.55;
+state.musicEnabled = true;
+state.musicTrackIndex = 0;
+
+function syncMusicButton() {
+  if (!controls.music) return;
+  controls.music.dataset.playing = state.musicEnabled ? 'true' : 'false';
+  const track = MUSIC_TRACKS[state.musicTrackIndex];
+  controls.music.title = state.musicEnabled
+    ? `Stop taxi music: ${track.title} (Ctrl+I)`
+    : 'Start taxi music (Ctrl+I)';
+  controls.music.setAttribute('aria-label', state.musicEnabled ? 'Stop taxi music' : 'Start taxi music');
+}
+
+function playCurrentTrack() {
+  if (!state.musicEnabled) return;
+  const targetSrc = MUSIC_TRACKS[state.musicTrackIndex].src;
+  if (!taxiRadio.src || !taxiRadio.src.endsWith(targetSrc.replace('./', ''))) {
+    taxiRadio.src = targetSrc;
+  }
+  taxiRadio.play().catch(() => {
+    // Browser autoplay policy may defer audio until first user interaction; unlocked below.
+  });
+}
+
+function ensureMusicPlaying() {
+  if (state.musicEnabled && taxiRadio.paused) playCurrentTrack();
+}
+
+function toggleMusic() {
+  state.musicEnabled = !state.musicEnabled;
+  if (state.musicEnabled) {
+    playCurrentTrack();
+    showToast('TAXI MUSIC ON', `${MUSIC_TRACKS[state.musicTrackIndex].title} · Ctrl+I to stop`);
+  } else {
+    taxiRadio.pause();
+    showToast('TAXI MUSIC OFF', 'Press Ctrl+I or click ♪ to play');
+  }
+  syncMusicButton();
+}
+
+taxiRadio.addEventListener('ended', () => {
+  state.musicTrackIndex = (state.musicTrackIndex + 1) % MUSIC_TRACKS.length;
+  taxiRadio.src = MUSIC_TRACKS[state.musicTrackIndex].src;
+  syncMusicButton();
+  if (state.musicEnabled) playCurrentTrack();
+});
+
+syncMusicButton();
+playCurrentTrack();
+window.addEventListener('pointerdown', ensureMusicPlaying, { passive: true });
+controls.music?.addEventListener('click', toggleMusic);
+
 controls.camera?.addEventListener('click', toggleCamera);
-controls.autoDrive?.addEventListener('click', () => setAutoDrive(!state.autoDrive));
+controls.autoDrive?.addEventListener('click', () => {
+  const next = !state.autoDrive;
+  if (next) ensureMusicPlaying();
+  setAutoDrive(next);
+});
 controls.pause?.addEventListener('click', () => {
   state.paused = !state.paused;
   controls.pause.querySelector('span').textContent = state.paused ? 'RESUME' : 'PAUSE';
@@ -834,6 +898,12 @@ controls.helpToggle?.addEventListener('click', () => {
   controls.helpToggle.setAttribute('aria-expanded', String(open));
 });
 window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.key.toLowerCase() === 'i' && !event.repeat) {
+    event.preventDefault();
+    toggleMusic();
+    return;
+  }
+  ensureMusicPlaying();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
   if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     if (!event.repeat) {

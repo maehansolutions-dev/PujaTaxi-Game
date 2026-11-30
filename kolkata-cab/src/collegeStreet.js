@@ -10,6 +10,7 @@ import {
   collegeStreetAngle,
   collegeStreetCenterX,
   collegeStreetSlope,
+  roadCenterX,
 } from './roadLayout.js';
 
 const _dummy = new THREE.Object3D();
@@ -45,6 +46,11 @@ function getRibbonPoint(z, lateral, y = 0) {
   const nx = invLen;
   const nz = -slope * invLen;
   return new THREE.Vector3(cx + lateral * nx, y, z + lateral * nz);
+}
+
+function isClearOfMainRoad(z, lateral, margin = 12.6) {
+  const pt = getRibbonPoint(z, lateral, 0);
+  return pt.x < roadCenterX(pt.z) - margin;
 }
 
 function buildRibbonGeometry(zStart, zEnd, segments, leftOffset, rightOffset, y, uRepeat = 1, vRepeat = 1) {
@@ -343,8 +349,9 @@ export function createCollegeStreetCorridor(scene) {
   });
   for (const side of [-1, 1]) {
     const edgeOffset = side * (halfW - 0.55);
+    const edgeEndZ = side > 0 ? -378 : endZ + 4;
     const edgeLine = new THREE.Mesh(
-      buildRibbonGeometry(startZ - 4, endZ + 4, roadSegments, edgeOffset - 0.07, edgeOffset + 0.07, 0.018),
+      buildRibbonGeometry(startZ - 4, edgeEndZ, roadSegments, edgeOffset - 0.07, edgeOffset + 0.07, 0.018),
       faintMarkMat
     );
     group.add(edgeLine);
@@ -365,10 +372,11 @@ export function createCollegeStreetCorridor(scene) {
   const walkMat = new THREE.MeshStandardMaterial({ color: 0x9e9a92, roughness: 0.82 });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, roughness: 0.72 });
   for (const side of [-1, 1]) {
+    const walkEndZ = side > 0 ? -374 : -394;
     const inner = side > 0 ? halfW : -(halfW + walkWidth);
     const outer = side > 0 ? halfW + walkWidth : -halfW;
     const walk = new THREE.Mesh(
-      buildRibbonGeometry(startZ, endZ + 12, roadSegments, inner, outer, 0.14),
+      buildRibbonGeometry(startZ, walkEndZ, roadSegments, inner, outer, 0.14),
       walkMat
     );
     walk.receiveShadow = true;
@@ -377,7 +385,7 @@ export function createCollegeStreetCorridor(scene) {
     const curbIn = side > 0 ? halfW : -(halfW + 0.24);
     const curbOut = side > 0 ? halfW + 0.24 : -halfW;
     const curb = new THREE.Mesh(
-      buildRibbonGeometry(startZ, endZ + 12, roadSegments, curbIn, curbOut, 0.16),
+      buildRibbonGeometry(startZ, walkEndZ, roadSegments, curbIn, curbOut, 0.16),
       curbMat
     );
     group.add(curb);
@@ -400,7 +408,9 @@ export function createCollegeStreetCorridor(scene) {
     const bandColor = railIdx % 2 === 0 ? 0x1b5fa8 : 0xeef2f5;
     const ang = collegeStreetAngle(z);
     for (const side of [-1, 1]) {
-      const pt = getRibbonPoint(z, side * (halfW + 0.22), 0);
+      const lat = side * (halfW + 0.22);
+      if (!isClearOfMainRoad(z, lat)) continue;
+      const pt = getRibbonPoint(z, lat, 0);
       railItems.push({ x: pt.x, y: 0.62, z: pt.z, ry: ang, sx: 0.07, sy: 0.92, sz: 0.07, color: bandColor });
       railItems.push({ x: pt.x, y: 1.02, z: pt.z, ry: ang, sx: 0.06, sy: 0.06, sz: 2.2, color: bandColor });
       railItems.push({ x: pt.x, y: 0.64, z: pt.z, ry: ang, sx: 0.05, sy: 0.05, sz: 2.2, color: bandColor });
@@ -422,6 +432,7 @@ export function createCollegeStreetCorridor(scene) {
   for (let z = startZ - 14; z > endZ + 18; z -= 22) {
     const ang = collegeStreetAngle(z);
     for (const side of [-1, 1]) {
+      if (!isClearOfMainRoad(z, side * (halfW + 0.48))) continue;
       const pPole = getRibbonPoint(z, side * (halfW + 0.48), 4.1);
       const pArm = getRibbonPoint(z, side * (halfW + 0.48 - 1.15), 7.95);
       const pHead = getRibbonPoint(z, side * (halfW + 0.48 - 2.15), 8.1);
@@ -433,10 +444,12 @@ export function createCollegeStreetCorridor(scene) {
         junctionBoxes.push({ x: pBox.x, y: 1.65, z: pBox.z, ry: ang, sx: 0.36, sy: 0.58, sz: 0.28 });
       }
     }
-    spanWirePts.push(
-      getRibbonPoint(z, -(halfW + 0.48), 6.95),
-      getRibbonPoint(z, halfW + 0.48, 6.95)
-    );
+    if (isClearOfMainRoad(z, halfW + 0.48)) {
+      spanWirePts.push(
+        getRibbonPoint(z, -(halfW + 0.48), 6.95),
+        getRibbonPoint(z, halfW + 0.48, 6.95)
+      );
+    }
   }
   addInstanced(group, cylGeo, poleMat, poles);
   addInstanced(group, boxGeo, poleMat, lampArms);
@@ -670,6 +683,9 @@ export function createCollegeStreetCorridor(scene) {
     if (isGateGap(z)) { stallIdx++; continue; }
     const ang = collegeStreetAngle(z);
     for (const side of [-1, 1]) {
+      // Keep the merge curve clear of bookstalls before College Street meets the main road sidewalk
+      if (!isClearOfMainRoad(z, side * (halfW + 3.75), 14.5)) continue;
+      if (!isClearOfMainRoad(z, side * (halfW + 0.72), 14.5)) continue;
       const idx = stallIdx * 2 + (side > 0 ? 1 : 0);
       const tarp = tarpColors[idx % tarpColors.length];
       const wood = woodColors[idx % woodColors.length];
@@ -792,6 +808,7 @@ export function createCollegeStreetCorridor(scene) {
     for (const side of [-1, 1]) {
       if (side === -1 && Math.abs(z - (-282)) < 24) continue; // Keep Presidency facade open
       if (side === -1 && Math.abs(z - (-342)) < 18) continue; // Keep Coffee House facade open
+      if (!isClearOfMainRoad(z, side * (halfW + 1.1), 14.0)) continue;
       const pt = getRibbonPoint(z, side * (halfW + 1.1), 0);
       treeSlots.push({
         x: pt.x,
