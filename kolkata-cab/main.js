@@ -172,8 +172,8 @@ applyQuality();
 const CAMERA_MODES = [
   { id: 'chase', label: 'CHASE CAM', desc: 'Third-person chase camera' },
   { id: 'orbit', label: '360° ORBIT', desc: 'Drag anywhere to view 360° around taxi · Scroll to zoom' },
-  { id: 'driver', label: 'DRIVER CAM', desc: 'Driver seat · Drag to look front or left window' },
-  { id: 'passengerFront', label: 'PASSENGER · BACK LEFT', desc: 'Back-left passenger seat · Drag 360° around cabin & windows' },
+  { id: 'driver', label: 'DRIVER CAM', desc: 'Driver seat · Drag 360° around cabin & back seats' },
+  { id: 'passengerFront', label: 'BACK SEAT 360°', desc: 'Back seat · Drag 360° around the entire cabin & windows' },
   { id: 'passengerWindow', label: 'PASSENGER · WINDOW', desc: 'Back right window view · Drag 360°' },
 ];
 
@@ -655,13 +655,13 @@ function setCamera(dt) {
     chaseTarget.copy(localToWorld(0, 0.85, 0));
     camera.lookAt(chaseTarget);
   } else if (state.camera === 'driver') {
-    if (camera.fov !== 74) { camera.fov = 74; camera.updateProjectionMatrix(); }
-    const camPos = localToWorld(0.44, 1.33, -0.22);
+    if (camera.fov !== 76) { camera.fov = 76; camera.updateProjectionMatrix(); }
+    const camPos = localToWorld(0.40, 1.35, -0.20);
     camera.position.copy(camPos);
     setLookTargetFromAngles(camPos, state.lookYaw, state.lookPitch, 22);
   } else if (state.camera === 'passengerFront') {
-    if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); }
-    const camPos = localToWorld(-0.38, 1.31, 0.58);
+    if (camera.fov !== 78) { camera.fov = 78; camera.updateProjectionMatrix(); }
+    const camPos = localToWorld(-0.34, 1.30, 0.58);
     camera.position.copy(camPos);
     setLookTargetFromAngles(camPos, state.lookYaw, state.lookPitch, 18);
   } else if (state.camera === 'passengerWindow') {
@@ -737,11 +737,7 @@ canvas?.addEventListener('pointermove', (event) => {
 
   const sensitivity = 0.0045;
   state.lookYaw -= dx * sensitivity;
-  state.lookPitch = THREE.MathUtils.clamp(state.lookPitch - dy * sensitivity, -0.65, 0.75);
-
-  if (state.camera === 'driver') {
-    state.lookYaw = THREE.MathUtils.clamp(state.lookYaw, -0.45, Math.PI * 0.55);
-  }
+  state.lookPitch = THREE.MathUtils.clamp(state.lookPitch - dy * sensitivity, -0.85, 0.95);
 });
 
 canvas?.addEventListener('wheel', (event) => {

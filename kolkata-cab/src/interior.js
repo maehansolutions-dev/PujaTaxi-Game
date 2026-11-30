@@ -436,8 +436,8 @@ export function createCabinInterior() {
 
   // ---------- Front & Rear Seats (Maroon Swirled Kolkata Fabric) ----------
   add(new THREE.BoxGeometry(1.52, 0.18, 0.44), seatMat, [0, 0.56, -0.26]);
-  add(new THREE.BoxGeometry(0.66, 0.58, 0.14), seatMat, [0.40, 0.88, -0.04], [-0.14, 0, 0]);
-  add(new THREE.BoxGeometry(0.66, 0.52, 0.14), seatMat, [-0.40, 0.85, -0.04], [-0.14, 0, 0]);
+  add(new THREE.BoxGeometry(0.66, 0.48, 0.13), seatMat, [0.40, 0.81, -0.04], [-0.14, 0, 0]);
+  add(new THREE.BoxGeometry(0.66, 0.46, 0.13), seatMat, [-0.40, 0.80, -0.04], [-0.14, 0, 0]);
   add(new THREE.BoxGeometry(1.56, 0.22, 0.52), seatMat, [0, 0.58, 0.68]);
   add(new THREE.BoxGeometry(1.56, 0.62, 0.16), seatMat, [0, 0.94, 0.96], [-0.16, 0, 0]);
 
