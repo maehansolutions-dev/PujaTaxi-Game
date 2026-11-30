@@ -272,5 +272,17 @@ export function createTrafficSystem(scene, config, onEvent = () => {}) {
     honk: () => honk(0.14),
     getWanted: () => wanted,
     setRainEnabled: (enabled) => rain.setVisible(enabled),
+    getUpcomingSignal(z) {
+      let nearest = null;
+      let bestDist = Infinity;
+      for (const s of signals) {
+        const dz = z - s.position.z;
+        if (dz > 0 && dz < bestDist) {
+          bestDist = dz;
+          nearest = { z: s.position.z, dist: dz, state: s.userData.state || 'green' };
+        }
+      }
+      return nearest;
+    },
   };
 }

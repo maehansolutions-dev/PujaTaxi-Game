@@ -376,5 +376,10 @@ export function createAutoTraffic(
         u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, onHorn);
       }
     },
+    getPositions() {
+      return units
+        .filter((u) => u.group.visible)
+        .map((u) => ({ x: u.group.position.x, z: u.group.position.z }));
+    },
   };
 }

@@ -95,7 +95,7 @@ function createFallbackJetta(tintHex) {
   return group;
 }
 
-function normalizeJettaModel(modelRoot, oncoming = false, tintHex = null) {
+function normalizeJettaModel(modelRoot, oncoming = false, tintHex = null, forwardIsNegZ = false) {
   const wrapper = new THREE.Group();
   wrapper.add(modelRoot);
 
@@ -139,8 +139,8 @@ function normalizeJettaModel(modelRoot, oncoming = false, tintHex = null) {
   modelRoot.position.z -= center.z;
   modelRoot.position.y -= scaledBox.min.y;
 
-  // Same-direction cars face -Z (rotation.y = Math.PI); oncoming cars face +Z (rotation.y = 0)
-  wrapper.rotation.y = oncoming ? 0 : Math.PI;
+  // Same-direction cars face -Z; oncoming cars face +Z
+  wrapper.rotation.y = oncoming !== forwardIsNegZ ? 0 : Math.PI;
 
   const tintColor = tintHex ? new THREE.Color(tintHex) : null;
 
@@ -242,6 +242,7 @@ function createJettaUnit(
     oncoming = false,
     phase = 0,
     tintHex = 0xd8dee6,
+    forwardIsNegZ = false,
     headGlowTex,
     poolTex,
   } = {}
@@ -266,7 +267,7 @@ function createJettaUnit(
   const attachNormalized = (srcScene) => {
     visual.clear();
     const cloned = srcScene.clone(true);
-    const { wrapper, bounds } = normalizeJettaModel(cloned, oncoming, tintHex);
+    const { wrapper, bounds } = normalizeJettaModel(cloned, oncoming, tintHex, forwardIsNegZ);
     visual.add(wrapper);
     currentBounds = bounds;
     lights.syncBounds(bounds);
@@ -368,6 +369,12 @@ export function createJettaTraffic(
     glbUrl = DEFAULT_JETTA_GLB_URL,
     sameLaneCount = 2,
     oncomingCount = 3,
+    tints = JETTA_TINTS,
+    forwardIsNegZ = false,
+    sameLanes = [-5.5, -2.1],
+    sameOffsets = [-32, -68],
+    oncomingLanes = [2.2, 5.4, 3.6],
+    oncomingOffsets = [-28, -56, -88],
   } = {}
 ) {
   const headGlowTex = makeGlowTexture([255, 232, 185], 0.92);
@@ -376,9 +383,6 @@ export function createJettaTraffic(
   const pendingModelBuilds = [];
   let pendingModelIndex = 0;
 
-  // Same-direction Jettas cruising along the left side of the avenue (-Z)
-  const sameLanes = [-5.5, -2.1];
-  const sameOffsets = [-32, -68];
   for (let i = 0; i < sameLaneCount; i++) {
     units.push(
       createJettaUnit(scene, {
@@ -387,16 +391,14 @@ export function createJettaTraffic(
         cruiseSpeedKmh: 50 + i * 5,
         oncoming: false,
         phase: i * 1.7 + 0.3,
-        tintHex: JETTA_TINTS[i % JETTA_TINTS.length],
+        tintHex: tints ? tints[i % tints.length] : null,
+        forwardIsNegZ,
         headGlowTex,
         poolTex,
       })
     );
   }
 
-  // Oncoming Jettas driving toward you along the right side of the avenue (+Z)
-  const oncomingLanes = [2.2, 5.4, 3.6];
-  const oncomingOffsets = [-28, -56, -88];
   for (let i = 0; i < oncomingCount; i++) {
     units.push(
       createJettaUnit(scene, {
@@ -405,7 +407,8 @@ export function createJettaTraffic(
         cruiseSpeedKmh: 52 + i * 4,
         oncoming: true,
         phase: i * 2.1 + 1.1,
-        tintHex: JETTA_TINTS[(i + 2) % JETTA_TINTS.length],
+        tintHex: tints ? tints[(i + 2) % tints.length] : null,
+        forwardIsNegZ,
         headGlowTex,
         poolTex,
       })
@@ -430,6 +433,11 @@ export function createJettaTraffic(
         if (!u.group.visible) continue;
         u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight, units, onHorn);
       }
+    },
+    getPositions() {
+      return units
+        .filter((u) => u.group.visible)
+        .map((u) => ({ x: u.group.position.x, z: u.group.position.z }));
     },
   };
 }

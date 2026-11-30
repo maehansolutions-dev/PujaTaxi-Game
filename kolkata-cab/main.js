@@ -27,7 +27,12 @@ import { createNetajiMonument } from './src/netajiMonument.js';
 import { createEdenGardensLandmark } from './src/edenGardens.js';
 import { createStPaulsCathedralLandmark } from './src/stPaulsCathedral.js';
 import { createHowrahBridgeLandmark } from './src/howrahBridge.js';
-import { getBridgeElevationY } from './src/roadLayout.js';
+import {
+  VICTORIA_PLAZA_Z,
+  VICTORIA_ROAD_X,
+  VICTORIA_TURN_Z,
+  getBridgeElevationY,
+} from './src/roadLayout.js';
 import { createPassengerSystem } from './src/passengers.js';
 import { createHud } from './src/ui.js';
 import { createTrafficSystem } from './src/traffic.js';
@@ -77,6 +82,18 @@ const jettaTraffic = createJettaTraffic(scene, {
   oncomingCount: 3,
 });
 
+const taxiTraffic = createJettaTraffic(scene, {
+  glbUrl: './models/taxi_new.glb',
+  sameLaneCount: 2,
+  oncomingCount: 3,
+  tints: [null],
+  forwardIsNegZ: true,
+  sameLanes: [-5.2, -1.9],
+  sameOffsets: [-22, -52],
+  oncomingLanes: [2.0, 5.1, 3.5],
+  oncomingOffsets: [-18, -44, -74],
+});
+
 const busTraffic = createBusTraffic(scene, {
   modelUrls: ['./models/bus1.glb', './models/bus2.glb'],
   sameLaneCount: 2,
@@ -84,7 +101,7 @@ const busTraffic = createBusTraffic(scene, {
 });
 
 const pedestrians = createPedestrianSystem(scene, {
-  modelUrls: ['./models/samp_person1.glb', './models/samp_person2.glb'],
+  modelUrls: ['./models/samp_person1.glb', './models/samp_person2.glb', './models/businessman.glb'],
   count: 10,
   footpathY: 0.14,
 });
@@ -149,6 +166,7 @@ applyQuality();
 
 const CAMERA_MODES = [
   { id: 'chase', label: 'CHASE CAM', desc: 'Third-person chase camera' },
+  { id: 'orbit', label: '360° ORBIT', desc: 'Drag anywhere to view 360° around taxi · Scroll to zoom' },
   { id: 'driver', label: 'DRIVER CAM', desc: 'Driver seat · Drag to look front or left window' },
   { id: 'passengerFront', label: 'PASSENGER · BACK LEFT', desc: 'Back-left passenger seat · Drag 360° around cabin & windows' },
   { id: 'passengerWindow', label: 'PASSENGER · WINDOW', desc: 'Back right window view · Drag 360°' },
@@ -166,6 +184,9 @@ const state = {
   heading: 0,
   lookYaw: 0,
   lookPitch: 0,
+  orbitYaw: Math.PI * 0.78,
+  orbitPitch: 0.26,
+  orbitDistance: 6.0,
   lookPointer: null,
   lookLastX: 0,
   lookLastY: 0,
@@ -183,6 +204,8 @@ const state = {
   indicator: null,
   backLeftDoorOpen: false,
   frontLeftDoorOpen: false,
+  autoDrive: false,
+  autoWaypointIndex: 0,
 };
 const keys = new Set();
 const $ = (id) => document.getElementById(id);
@@ -197,6 +220,7 @@ const controls = {
   dayNight: $('dayNightButton'),
   viewLabel: $('viewLabel'),
   pause: $('pauseButton'),
+  autoDrive: $('autoDriveButton'),
   toast: $('toast'),
   wheel: $('steeringWheel'),
   helpToggle: $('keyboardHelpToggle'),
@@ -253,20 +277,155 @@ function inputSteer() {
   return Math.abs(keyboard) > 0 ? keyboard : state.wheelInput;
 }
 
+const VICTORIA_ROUTE = [
+  { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
+  { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
+  { x: -1.0, z: VICTORIA_TURN_Z + 1.8, maxSpeed: 38, indicator: 'right' },
+  { x: 4.5, z: VICTORIA_TURN_Z, maxSpeed: 54, indicator: null },
+  { x: VICTORIA_ROAD_X - 12, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
+  { x: VICTORIA_ROAD_X - 3, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'left' },
+  { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 8.5, maxSpeed: 48, indicator: 'left' },
+  { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 18, maxSpeed: 82, indicator: null },
+  { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 2, maxSpeed: 0, indicator: null },
+];
+
+function normalizeAngle(angle) {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function setAutoDrive(enabled) {
+  state.autoDrive = Boolean(enabled);
+  if (state.autoDrive) {
+    state.paused = false;
+    if (controls.pause) controls.pause.querySelector('span').textContent = 'PAUSE';
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < VICTORIA_ROUTE.length; i++) {
+      const wp = VICTORIA_ROUTE[i];
+      const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < VICTORIA_ROUTE.length - 1 && bestDist < 5) bestIdx++;
+    state.autoWaypointIndex = bestIdx;
+    state.indicator = VICTORIA_ROUTE[bestIdx]?.indicator ?? null;
+    setTaxiIndicators(taxi, state.indicator);
+    showToast('AUTO-DRIVE ENGAGED', 'Cruising automatically to Victoria Memorial');
+  } else {
+    state.indicator = null;
+    setTaxiIndicators(taxi, null);
+    controls.accelerator?.classList.remove('active');
+    controls.brake?.classList.remove('active');
+  }
+  controls.autoDrive?.classList.toggle('is-active', state.autoDrive);
+  const label = controls.autoDrive?.querySelector('span');
+  if (label) label.textContent = state.autoDrive ? 'AUTO: ON' : 'AUTO: VICTORIA';
+}
+
+function computeAutoDriveControl() {
+  const finalWp = VICTORIA_ROUTE[VICTORIA_ROUTE.length - 1];
+  const distToFinal = Math.hypot(finalWp.x - state.lateral, finalWp.z - state.z);
+  if (distToFinal <= 2.2) {
+    state.speed = 0;
+    setAutoDrive(false);
+    showToast('ARRIVED AT VICTORIA MEMORIAL', 'Auto-drive complete · Enjoy the view');
+    return { accelerating: false, braking: true, steerInput: 0 };
+  }
+
+  while (state.autoWaypointIndex < VICTORIA_ROUTE.length - 1) {
+    const wp = VICTORIA_ROUTE[state.autoWaypointIndex];
+    const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
+    if (d < 4.2) {
+      state.autoWaypointIndex++;
+    } else {
+      break;
+    }
+  }
+
+  const targetWp = VICTORIA_ROUTE[state.autoWaypointIndex];
+  const nextIndicator = targetWp.indicator ?? null;
+  if (state.indicator !== nextIndicator) {
+    state.indicator = nextIndicator;
+    setTaxiIndicators(taxi, nextIndicator);
+  }
+
+  const targetHeading = Math.atan2(-(targetWp.x - state.lateral), -(targetWp.z - state.z));
+  const headingError = normalizeAngle(targetHeading - state.heading);
+  const steerInput = THREE.MathUtils.clamp(-headingError * 1.55, -1, 1);
+
+  let desiredSpeed = targetWp.maxSpeed;
+  if (state.autoWaypointIndex >= VICTORIA_ROUTE.length - 1 || distToFinal < 24) {
+    desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (distToFinal - 1.5) * 3.4));
+  } else if (Math.abs(headingError) > 0.35) {
+    desiredSpeed = Math.min(desiredSpeed, 36);
+  }
+
+  // Obey traffic signals ahead when on the main avenue
+  if (Math.abs(state.lateral) < 12) {
+    const sig = traffic.getUpcomingSignal(state.z);
+    if (sig && sig.dist < 26 && (sig.state === 'red' || sig.state === 'yellow')) {
+      desiredSpeed = sig.dist < 6 ? 0 : Math.min(desiredSpeed, (sig.dist - 5) * 1.4);
+    }
+  }
+
+  // Yield / brake for any traffic vehicle in our forward path (including when crossing oncoming lanes)
+  const fwdX = -Math.sin(state.heading);
+  const fwdZ = -Math.cos(state.heading);
+  const trafficLists = [
+    autoTraffic?.getPositions?.() || [],
+    jettaTraffic?.getPositions?.() || [],
+    taxiTraffic?.getPositions?.() || [],
+    busTraffic?.getPositions?.() || [],
+  ];
+  for (const list of trafficLists) {
+    for (const v of list) {
+      const dx = v.x - state.lateral;
+      const dz = v.z - state.z;
+      const forward = dx * fwdX + dz * fwdZ;
+      const side = Math.abs(dx * -fwdZ + dz * fwdX);
+      if (forward > 0 && forward < 15 && side < 3.1) {
+        desiredSpeed = forward < 7.5 ? 0 : Math.min(desiredSpeed, (forward - 7) * 2.6);
+      }
+    }
+  }
+
+  const speedDiff = desiredSpeed - state.speed;
+  const accelerating = speedDiff > 1.2 && desiredSpeed > 0.5;
+  const braking = speedDiff < -2.2 || (desiredSpeed <= 0.5 && state.speed > 0.4);
+  return { accelerating, braking, steerInput };
+}
+
 function update(dt) {
-  const accelerating = has('ArrowUp', 'w', 'W') || controls.accelerator?.classList.contains('active');
-  const braking = has('ArrowDown', 's', 'S') || state.brakeHeld || controls.brake?.classList.contains('active');
+  let accelerating;
+  let braking;
+  let steerInput;
+  if (state.autoDrive) {
+    const auto = computeAutoDriveControl();
+    accelerating = auto.accelerating;
+    braking = auto.braking;
+    steerInput = auto.steerInput;
+    controls.accelerator?.classList.toggle('active', accelerating);
+    controls.brake?.classList.toggle('active', braking);
+  } else {
+    accelerating = has('ArrowUp', 'w', 'W') || controls.accelerator?.classList.contains('active');
+    braking = has('ArrowDown', 's', 'S') || state.brakeHeld || controls.brake?.classList.contains('active');
+    steerInput = inputSteer();
+  }
   setTaxiBraking(taxi, Boolean(braking));
-  if (braking) state.brakeTime += dt;
+  if (braking && !state.autoDrive) state.brakeTime += dt;
   else state.brakeTime = 0;
-  const reverse = braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
+  const reverse = !state.autoDrive && braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
   if (accelerating) state.speed += CONFIG.acceleration * dt;
   else if (reverse) state.speed -= CONFIG.acceleration * 0.58 * dt;
   else if (braking) state.speed = Math.abs(state.speed) < 2 ? 0 : state.speed - Math.sign(state.speed) * CONFIG.braking * dt;
   else if (Math.abs(state.speed) > 0) state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), CONFIG.drag * dt);
   state.speed = THREE.MathUtils.clamp(state.speed, -CONFIG.reverseMaxKmh, CONFIG.speedMaxKmh);
 
-  const steerInput = inputSteer();
   state.steer += (steerInput - state.steer) * Math.min(1, dt * 11);
 
   const moveStep = state.speed * (0.38 / 3.6) * dt;
@@ -336,6 +495,7 @@ function update(dt) {
   const trafficHorn = () => traffic.honk();
   autoTraffic?.update(state.lateral, state.z, state.speed, dt, trafficHorn);
   jettaTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
+  taxiTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
   busTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
   pedestrians?.update(state.z, dt);
   collegeStreet?.update?.(dt, performance.now() * 0.001);
@@ -384,9 +544,9 @@ function setLookTargetFromAngles(originWorld, yaw, pitch, dist = 16) {
 
 function setCamera(dt) {
   const alpha = 1 - Math.exp(-CONFIG.cameraSmooth * dt);
-  const isChase = state.camera === 'chase';
-  taxi.userData.body.visible = isChase;
-  cabinInterior.group.visible = !isChase;
+  const isExterior = state.camera === 'chase' || state.camera === 'orbit';
+  taxi.userData.body.visible = isExterior;
+  cabinInterior.group.visible = !isExterior;
   cabinInterior.setDriverVisible(state.camera !== 'driver');
 
   if (state.camera === 'chase') {
@@ -402,6 +562,19 @@ function setCamera(dt) {
     const shake = Math.min(1, Math.abs(state.speed) / CONFIG.speedMaxKmh);
     camera.position.y += Math.sin(performance.now() * 0.019) * shake * 0.01;
     camera.position.x += Math.sin(performance.now() * 0.013) * shake * 0.007;
+  } else if (state.camera === 'orbit') {
+    if (camera.fov !== 56) {
+      camera.fov = 56;
+      camera.updateProjectionMatrix();
+    }
+    const horiz = Math.cos(state.orbitPitch) * state.orbitDistance;
+    const lx = Math.sin(state.orbitYaw) * horiz;
+    const ly = 0.9 + Math.sin(state.orbitPitch) * state.orbitDistance;
+    const lz = Math.cos(state.orbitYaw) * horiz;
+    const desired = localToWorld(lx, ly, lz);
+    camera.position.lerp(desired, 1 - Math.exp(-16 * dt));
+    chaseTarget.copy(localToWorld(0, 0.85, 0));
+    camera.lookAt(chaseTarget);
   } else if (state.camera === 'driver') {
     if (camera.fov !== 74) { camera.fov = 74; camera.updateProjectionMatrix(); }
     const camPos = localToWorld(0.44, 1.33, -0.22);
@@ -441,7 +614,11 @@ function frame() {
 
 function resetLookForMode(modeId) {
   state.lookPitch = 0;
-  if (modeId === 'passengerWindow') {
+  if (modeId === 'orbit') {
+    state.orbitYaw = Math.PI * 0.78;
+    state.orbitPitch = 0.26;
+    state.orbitDistance = 6.0;
+  } else if (modeId === 'passengerWindow') {
     state.lookYaw = Math.PI * 0.42;
   } else {
     state.lookYaw = 0;
@@ -473,6 +650,12 @@ canvas?.addEventListener('pointermove', (event) => {
   state.lookLastX = event.clientX;
   state.lookLastY = event.clientY;
 
+  if (state.camera === 'orbit') {
+    state.orbitYaw -= dx * 0.0075;
+    state.orbitPitch = THREE.MathUtils.clamp(state.orbitPitch + dy * 0.006, 0.04, 1.25);
+    return;
+  }
+
   const sensitivity = 0.0045;
   state.lookYaw -= dx * sensitivity;
   state.lookPitch = THREE.MathUtils.clamp(state.lookPitch - dy * sensitivity, -0.65, 0.75);
@@ -481,6 +664,12 @@ canvas?.addEventListener('pointermove', (event) => {
     state.lookYaw = THREE.MathUtils.clamp(state.lookYaw, -0.45, Math.PI * 0.55);
   }
 });
+
+canvas?.addEventListener('wheel', (event) => {
+  if (state.camera !== 'orbit') return;
+  event.preventDefault();
+  state.orbitDistance = THREE.MathUtils.clamp(state.orbitDistance + event.deltaY * 0.004, 3.2, 12.0);
+}, { passive: false });
 
 function releaseLookPointer(event) {
   if (state.lookPointer === event.pointerId) {
@@ -534,6 +723,7 @@ function toggleTimeOfDay() {
 syncDayNightButton();
 controls.dayNight?.addEventListener('click', toggleTimeOfDay);
 controls.camera?.addEventListener('click', toggleCamera);
+controls.autoDrive?.addEventListener('click', () => setAutoDrive(!state.autoDrive));
 controls.pause?.addEventListener('click', () => {
   state.paused = !state.paused;
   controls.pause.querySelector('span').textContent = state.paused ? 'RESUME' : 'PAUSE';
@@ -580,6 +770,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key.toLowerCase() === 'm' && !event.repeat) toggleBigMap();
   if (event.key === 'Escape' && controls.bigMapModal && !controls.bigMapModal.hidden) toggleBigMap(false);
   if (event.key.toLowerCase() === 'p' && !event.repeat) controls.pause?.click();
+  if (event.key.toLowerCase() === 'g' && !event.repeat) setAutoDrive(!state.autoDrive);
   if (event.key.toLowerCase() === 'h' && !event.repeat) traffic.honk();
   if (event.key.toLowerCase() === 't' && !event.repeat) {
     state.headlightsOn = !state.headlightsOn;

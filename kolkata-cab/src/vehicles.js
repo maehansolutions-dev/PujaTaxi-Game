@@ -2045,62 +2045,183 @@ function makeDoorPanelGeometry(width, height, thickness) {
   return geo;
 }
 
-function createHingedDoorPanel({ width, height, hingePos, swingSign }) {
+function makeWindowFrameGeometry(width, winH, thickness, isFront, inset = 0) {
+  const f = width * 0.5 - inset; // front (+X in shape -> -Z in door space)
+  const r = -width * 0.5 + inset; // rear (-X in shape -> +Z in door space)
+  const b = inset;
+  const t = winH - inset;
+  const frontTopX = isFront ? f - 0.14 : f - 0.03;
+  const rearTopX = isFront ? r + 0.04 : r + 0.18;
+
+  const shape = new THREE.Shape();
+  shape.moveTo(r, b);
+  shape.lineTo(f, b);
+  shape.lineTo(frontTopX + 0.05, t * 0.72);
+  shape.quadraticCurveTo(frontTopX + 0.02, t, frontTopX - 0.09, t);
+  shape.lineTo(rearTopX + 0.11, t);
+  shape.quadraticCurveTo(rearTopX, t, rearTopX - 0.03, t * 0.72);
+  shape.lineTo(r, b);
+  shape.closePath();
+
+  const pad = 0.042;
+  const hole = new THREE.Path();
+  const hf = f - pad;
+  const hr = r + pad;
+  const hb = b + 0.026;
+  const ht = t - pad;
+  const hFrontTopX = frontTopX - pad * 0.75;
+  const hRearTopX = rearTopX + pad * 0.75;
+
+  hole.moveTo(hr, hb);
+  hole.lineTo(hf, hb);
+  hole.lineTo(hFrontTopX + 0.035, ht * 0.72);
+  hole.quadraticCurveTo(hFrontTopX + 0.01, ht, hFrontTopX - 0.07, ht);
+  hole.lineTo(hRearTopX + 0.08, ht);
+  hole.quadraticCurveTo(hRearTopX, ht, hRearTopX - 0.02, ht * 0.72);
+  hole.lineTo(hr, hb);
+  hole.closePath();
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.006,
+    bevelThickness: 0.006,
+    curveSegments: 12,
+  });
+  geo.rotateY(Math.PI / 2);
+  return geo;
+}
+
+function createHingedDoorPanel({ width, height, hingePos, swingSign, isFront = false }) {
   const hinge = new THREE.Group();
   hinge.position.set(...hingePos);
+  hinge.visible = false;
 
   const doorPaint = new THREE.MeshPhysicalMaterial({
-    color: 0xeab308,
-    roughness: 0.26,
-    metalness: 0.05,
-    clearcoat: 0.75,
-    clearcoatRoughness: 0.18,
+    color: 0xb57f1c,
+    roughness: 0.56,
+    metalness: 0.03,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.45,
+  });
+
+  const stripeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x184b59,
+    roughness: 0.6,
+    metalness: 0.03,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.5,
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x16191d,
-    roughness: 0.65,
-    metalness: 0.15,
+    color: 0x15171a,
+    roughness: 0.78,
+    metalness: 0.1,
+  });
+
+  const rubberMat = new THREE.MeshStandardMaterial({
+    color: 0x111315,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xd9dee2,
+    roughness: 0.16,
+    metalness: 0.9,
   });
 
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1b242a,
-    roughness: 0.06,
-    metalness: 0.08,
+    color: 0xdbeafe,
+    roughness: 0.05,
+    metalness: 0.05,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.16,
     side: THREE.DoubleSide,
   });
 
-  const panelGeo = makeDoorPanelGeometry(width, height * 0.62, 0.05);
+  const lowerH = height * 0.5;
+  const winH = height * 0.5;
+  const zMid = width * 0.5;
+
+  // Lower yellow metal door skin
+  const panelGeo = makeDoorPanelGeometry(width, lowerH, 0.045);
   const panel = new THREE.Mesh(panelGeo, doorPaint);
-  panel.position.set(0, 0, width * 0.5);
+  panel.position.set(-0.022, 0, zMid);
   panel.castShadow = true;
   panel.receiveShadow = true;
   hinge.add(panel);
 
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.045, width * 0.96), trimMat);
-  belt.position.set(0, height * 0.62, width * 0.5);
-  belt.castShadow = true;
+  // Iconic Kolkata taxi blue stripe on outer face (aligned with body beltline stripe)
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.085, width * 0.95), stripeMat);
+  stripe.position.set(-0.036, lowerH * 0.84, zMid);
+  hinge.add(stripe);
+
+  // Exterior chrome door handle near latch edge
+  const extHandle = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.11), chromeMat);
+  extHandle.position.set(-0.042, lowerH * 0.86, width * 0.84);
+  hinge.add(extHandle);
+
+  // Black interior door card (matching real Ambassador interior)
+  const innerCard = new THREE.Mesh(new THREE.BoxGeometry(0.018, lowerH * 0.96, width * 0.95), trimMat);
+  innerCard.position.set(0.028, lowerH * 0.48, zMid);
+  hinge.add(innerCard);
+
+  // Interior armrest / grab pocket
+  const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.048, width * 0.34), trimMat);
+  armrest.position.set(0.052, lowerH * 0.46, width * 0.48);
+  hinge.add(armrest);
+
+  // Interior chrome pull latch & window crank
+  const innerLatch = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.024, 0.075), chromeMat);
+  innerLatch.position.set(0.042, lowerH * 0.76, width * 0.76);
+  hinge.add(innerLatch);
+
+  const crank = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.02, 0.065), chromeMat);
+  crank.position.set(0.042, lowerH * 0.56, width * 0.28);
+  crank.rotation.x = 0.4;
+  hinge.add(crank);
+
+  // Black beltline weatherstrip
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.026, width * 0.96), rubberMat);
+  belt.position.set(0, lowerH, zMid);
   hinge.add(belt);
 
-  const winH = height * 0.36;
-  const winY = height * 0.64 + winH * 0.5;
-  const winZ = width * 0.5;
+  // Yellow painted rounded Ambassador upper window frame
+  const winFrameGeo = makeWindowFrameGeometry(width, winH, 0.036, isFront, 0);
+  const winFrame = new THREE.Mesh(winFrameGeo, doorPaint);
+  winFrame.position.set(-0.018, lowerH, zMid);
+  winFrame.castShadow = true;
+  hinge.add(winFrame);
 
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.88, winH * 0.9), glassMat);
-  pane.position.set(0, winY, winZ);
+  // Thin black rubber gasket inside window opening
+  const gasketGeo = makeWindowFrameGeometry(width, winH, 0.04, isFront, 0.034);
+  const gasket = new THREE.Mesh(gasketGeo, rubberMat);
+  gasket.position.set(-0.02, lowerH, zMid);
+  hinge.add(gasket);
+
+  // Lightly tinted clear window glass
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.72, winH * 0.72), glassMat);
+  pane.position.set(0, lowerH + winH * 0.46, zMid);
   pane.rotation.y = Math.PI / 2;
   hinge.add(pane);
 
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, width * 0.92), trimMat);
-  topBar.position.set(0, height * 0.64 + winH, winZ);
-  hinge.add(topBar);
+  // Side wing mirror on front door
+  if (isFront) {
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.02, 0.022), rubberMat);
+    stalk.position.set(-0.065, lowerH + 0.045, 0.14);
+    hinge.add(stalk);
 
-  for (const dz of [-width * 0.44, width * 0.44]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, winH, 0.03), trimMat);
-    post.position.set(0, winY, winZ + dz);
-    hinge.add(post);
+    const mirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.088, 0.115), rubberMat);
+    mirrorHousing.position.set(-0.11, lowerH + 0.065, 0.15);
+    hinge.add(mirrorHousing);
+
+    const mirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.095, 0.072), chromeMat);
+    mirrorGlass.position.set(-0.11, lowerH + 0.065, 0.21);
+    hinge.add(mirrorGlass);
   }
 
   hinge.userData.swingSign = swingSign;
@@ -2111,17 +2232,19 @@ function createHingedDoorPanel({ width, height, hingePos, swingSign }) {
 
 function attachTaxiDoors(bodyGroup) {
   const frontLeftHinge = createHingedDoorPanel({
-    width: 0.92,
-    height: 0.82,
-    hingePos: [-0.88, 0.36, -0.78],
+    width: 0.8,
+    height: 1.1,
+    hingePos: [-0.88, 0.59, -0.82],
     swingSign: -1,
+    isFront: true,
   });
 
   const backLeftHinge = createHingedDoorPanel({
-    width: 0.92,
-    height: 0.82,
-    hingePos: [-0.88, 0.36, 0.14],
+    width: 0.72,
+    height: 1.1,
+    hingePos: [-0.88, 0.59, 0.12],
     swingSign: -1,
+    isFront: false,
   });
 
   bodyGroup.add(frontLeftHinge, backLeftHinge);
@@ -2153,6 +2276,7 @@ export function updateTaxiDoors(taxi, dt) {
       hinge.userData.targetOpen,
       lerpFactor
     );
+    hinge.visible = hinge.userData.currentOpen > 0.01;
     hinge.rotation.y =
       hinge.userData.swingSign * hinge.userData.currentOpen * maxAngle;
   }

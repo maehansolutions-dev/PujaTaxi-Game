@@ -11,7 +11,7 @@
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #08111a; color: var(--ink); font-family: Manrope, "Segoe UI", sans-serif; touch-action: none; }
 .game-shell { position: relative; width: 100vw; height: 100dvh; min-height: 320px; overflow: hidden; background: #09131d; }
-#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: auto; touch-action: none; }
 .glass-card { background: var(--glass); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.035); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; }
 .eyebrow { display: block; color: #d4c29a; font: 500 clamp(8px, .7vw, 10px) "DM Mono", monospace; letter-spacing: 1px; text-transform: uppercase; }
 .hud-left-stack { position: absolute; z-index: 3; top: 12px; left: 12px; width: min(30vw, 560px); min-width: 0; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
@@ -61,6 +61,8 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 .glass-button kbd { margin-left: 2px; color: var(--amber); }
 .pause-button { color: var(--amber); }
 .pause-button span { margin-left: 3px; color: #eee; }
+.auto-button { color: #d8e6df; }
+.auto-button.is-active { border-color: rgba(68, 213, 139, .85); background: rgba(16, 48, 34, .82); color: #86f7b9; box-shadow: 0 0 12px rgba(68, 213, 139, .28); }
 .hud-left-stack, .cash-card, .wanted-panel, .map-stack, .passenger-card, .helpbar { pointer-events: none; }
 .passenger-card { width: 100%; max-width: 100%; padding: 10px 12px; }
 .passenger-card[hidden] { display: none; }
@@ -110,35 +112,161 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 }
 
 @media (max-width: 700px) {
-  .hud-left-stack { top: 8px; left: 8px; width: min(30vw, 330px); gap: 6px; }
-  .cash-card { min-height: 64px; padding: 7px 6px; }
-  .cash-cell { padding: 0 5px; }
-  .cash-cell small { font-size: 7px; letter-spacing: 0; }
-  .wanted-panel { top: 8px; width: min(34vw, 287px); padding: 7px 6px; gap: 5px; }
-  .wanted-panel strong { font-size: 7px; letter-spacing: 0; }
-  .star { font-size: 12px; }
-  .toast { top: 78px; max-width: 68vw; font-size: 8px; }
-  .map-stack { top: 8px; right: 8px; width: 72px; }
-  .day-night-btn { right: calc(100% + 5px); width: 22px; height: 22px; }
-  .day-night-btn svg { width: 12px; height: 12px; }
-  .minimap-card { width: 72px; padding: 4px; }
-  .minimap-card canvas { width: 54px; height: 54px; }
-  .glass-button { min-height: 21px; padding: 3px; font-size: 6px; }
-  .passenger-card { padding: 7px 8px; }
-  .passenger-card p { font-size: 9px; }
-  .cash-card .instrument-readouts { padding: 4px 0 0; }
-  .instrument-readouts > div { min-height: 36px; padding: 0 6px; }
-  .touch-controls { right: 8px; bottom: 12px; gap: 28px; }
-  .pedals { left: 8px; bottom: 12px; gap: 6px; padding-bottom: 0; }
-  .pedal { width: 62px; height: 78px; padding: 4px 2px; gap: 4px; }
-  .pedal span:last-child { font-size: 6px; letter-spacing: 0; }
-  .pedal-icon { font-size: 14px; }
-  .steering { width: 106px; height: 120px; }
-  .wheel-ring { width: 98px; height: 98px; border-width: 8px; }
-  .wheel-ring:before, .wheel-ring:after { width: 5px; height: 34px; }
-  .wheel-ring:after { height: 31px; }
-  .wheel-ring i, .wheel-ring b { top: 18px; left: 7px; width: 36px; height: 5px; }
-  .wheel-ring b { left: auto; right: 7px; }
+  .hud-left-stack {
+    top: 8px;
+    left: 8px;
+    width: min(30vw, 330px);
+    gap: 6px;
+  }
+
+  .cash-card {
+    min-height: 64px;
+    padding: 7px 6px;
+  }
+
+  .cash-cell {
+    padding: 0 5px;
+  }
+
+  .cash-cell small {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+
+  .wanted-panel {
+    top: 8px;
+    width: min(34vw, 287px);
+    padding: 7px 6px;
+    gap: 5px;
+  }
+
+  .wanted-panel strong {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+
+  .star {
+    font-size: 12px;
+  }
+
+  .toast {
+    top: 78px;
+    max-width: 68vw;
+    font-size: 8px;
+  }
+
+  .map-stack {
+    top: 8px;
+    right: 8px;
+    width: 72px;
+  }
+
+  .day-night-btn {
+    right: calc(100% + 5px);
+    width: 22px;
+    height: 22px;
+  }
+
+  .day-night-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .minimap-card {
+    width: 72px;
+    padding: 4px;
+  }
+
+  .minimap-card canvas {
+    width: 54px;
+    height: 54px;
+  }
+
+  .glass-button {
+    min-height: 21px;
+    padding: 3px;
+    font-size: 6px;
+  }
+
+  .passenger-card {
+    padding: 7px 8px;
+  }
+
+  .passenger-card p {
+    font-size: 9px;
+  }
+
+  .cash-card .instrument-readouts {
+    padding: 4px 0 0;
+  }
+
+  .instrument-readouts>div {
+    min-height: 36px;
+    padding: 0 6px;
+  }
+
+  .touch-controls {
+    right: 8px;
+    bottom: 12px;
+    gap: 28px;
+  }
+
+  .pedals {
+    left: 8px;
+    bottom: 12px;
+    gap: 6px;
+    padding-bottom: 0;
+  }
+
+  .pedal {
+    width: 62px;
+    height: 78px;
+    padding: 4px 2px;
+    gap: 4px;
+  }
+
+  .pedal span:last-child {
+    font-size: 6px;
+    letter-spacing: 0;
+  }
+
+  .pedal-icon {
+    font-size: 14px;
+  }
+
+  .steering {
+    width: 106px;
+    height: 120px;
+  }
+
+  .wheel-ring {
+    width: 98px;
+    height: 98px;
+    border-width: 8px;
+  }
+
+  .wheel-ring:before,
+  .wheel-ring:after {
+    width: 5px;
+    height: 34px;
+  }
+
+  .wheel-ring:after {
+    height: 31px;
+  }
+
+  .wheel-ring i,
+  .wheel-ring b {
+    top: 18px;
+    left: 7px;
+    width: 36px;
+    height: 5px;
+  }
+
+  .wheel-ring b {
+    left: auto;
+    right: 7px;
+  }
 }
 
 @media (max-height: 520px) {
