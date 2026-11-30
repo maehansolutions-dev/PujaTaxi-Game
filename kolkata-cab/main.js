@@ -28,10 +28,15 @@ import { createEdenGardensLandmark } from './src/edenGardens.js';
 import { createStPaulsCathedralLandmark } from './src/stPaulsCathedral.js';
 import { createHowrahBridgeLandmark } from './src/howrahBridge.js';
 import {
+  COLLEGE_CURVE_START_Z,
+  COLLEGE_MERGE_Z,
+  COLLEGE_STREET_X,
   VICTORIA_PLAZA_Z,
   VICTORIA_ROAD_X,
   VICTORIA_TURN_Z,
+  collegeStreetCenterX,
   getBridgeElevationY,
+  roadCenterX,
 } from './src/roadLayout.js';
 import { createPassengerSystem } from './src/passengers.js';
 import { createHud } from './src/ui.js';
@@ -206,6 +211,8 @@ const state = {
   frontLeftDoorOpen: false,
   autoDrive: false,
   autoWaypointIndex: 0,
+  autoPhase: 'route',
+  autoTimer: 0,
 };
 const keys = new Set();
 const $ = (id) => document.getElementById(id);
@@ -277,17 +284,50 @@ function inputSteer() {
   return Math.abs(keyboard) > 0 ? keyboard : state.wheelInput;
 }
 
-const VICTORIA_ROUTE = [
-  { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
-  { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
-  { x: -1.0, z: VICTORIA_TURN_Z + 1.8, maxSpeed: 38, indicator: 'right' },
-  { x: 4.5, z: VICTORIA_TURN_Z, maxSpeed: 54, indicator: null },
-  { x: VICTORIA_ROAD_X - 12, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
-  { x: VICTORIA_ROAD_X - 3, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'left' },
-  { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 8.5, maxSpeed: 48, indicator: 'left' },
-  { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 18, maxSpeed: 82, indicator: null },
-  { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 2, maxSpeed: 0, indicator: null },
-];
+function buildTourRoute() {
+  const route = [
+    // Leg 1: Starting point -> Victoria Memorial
+    { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
+    { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
+    { x: -1.0, z: VICTORIA_TURN_Z + 1.8, maxSpeed: 38, indicator: 'right' },
+    { x: 4.5, z: VICTORIA_TURN_Z, maxSpeed: 54, indicator: null },
+    { x: VICTORIA_ROAD_X - 12, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
+    { x: VICTORIA_ROAD_X - 3, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'left' },
+    { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 8.5, maxSpeed: 48, indicator: 'left' },
+    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 18, maxSpeed: 82, indicator: null },
+    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 1.5, maxSpeed: 0, indicator: null, action: 'victoriaReverse' },
+
+    // Leg 2: Return South down Victoria Road -> Cross Street West -> College Street
+    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 22, maxSpeed: 68, indicator: null },
+    { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 9, maxSpeed: 48, indicator: 'right' },
+    { x: VICTORIA_ROAD_X - 2, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'right' },
+    { x: VICTORIA_ROAD_X - 10, z: VICTORIA_TURN_Z, maxSpeed: 64, indicator: null },
+    { x: 10, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
+    { x: -10, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
+    { x: COLLEGE_STREET_X + 12, z: VICTORIA_TURN_Z, maxSpeed: 64, indicator: 'right' },
+    { x: COLLEGE_STREET_X + 2.5, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'right' },
+    { x: COLLEGE_STREET_X, z: VICTORIA_TURN_Z - 9, maxSpeed: 54, indicator: null },
+  ];
+
+  // Leg 3: Explore all of College Street straight section (-100 to -310)
+  for (let z = -110; z >= COLLEGE_CURVE_START_Z; z -= 25) {
+    route.push({ x: COLLEGE_STREET_X, z, maxSpeed: 84, indicator: null });
+  }
+
+  // Leg 4: Follow College Street curve back onto the main road (-325 to -420)
+  for (let z = COLLEGE_CURVE_START_Z - 18; z >= COLLEGE_MERGE_Z; z -= 18) {
+    const mergeBias = z <= -360 ? -2.6 * Math.min(1, (-360 - z) / 60) : 0;
+    route.push({ x: collegeStreetCenterX(z) + mergeBias, z, maxSpeed: 76, indicator: null });
+  }
+
+  // Leg 5: Continue onto the main road (left-hand lane) and stop cleanly
+  for (let z = COLLEGE_MERGE_Z - 18; z >= COLLEGE_MERGE_Z - 54; z -= 18) {
+    route.push({ x: roadCenterX(z) - 3.2, z, maxSpeed: z <= COLLEGE_MERGE_Z - 48 ? 0 : 82, indicator: null });
+  }
+  return route;
+}
+
+const TOUR_ROUTE = buildTourRoute();
 
 function normalizeAngle(angle) {
   let a = angle;
@@ -300,23 +340,27 @@ function setAutoDrive(enabled) {
   state.autoDrive = Boolean(enabled);
   if (state.autoDrive) {
     state.paused = false;
+    state.autoPhase = 'route';
+    state.autoTimer = 0;
     if (controls.pause) controls.pause.querySelector('span').textContent = 'PAUSE';
     let bestIdx = 0;
     let bestDist = Infinity;
-    for (let i = 0; i < VICTORIA_ROUTE.length; i++) {
-      const wp = VICTORIA_ROUTE[i];
+    for (let i = 0; i < TOUR_ROUTE.length; i++) {
+      const wp = TOUR_ROUTE[i];
       const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
       }
     }
-    if (bestIdx < VICTORIA_ROUTE.length - 1 && bestDist < 5) bestIdx++;
+    if (bestIdx < TOUR_ROUTE.length - 1 && bestDist < 5) bestIdx++;
     state.autoWaypointIndex = bestIdx;
-    state.indicator = VICTORIA_ROUTE[bestIdx]?.indicator ?? null;
+    state.indicator = TOUR_ROUTE[bestIdx]?.indicator ?? null;
     setTaxiIndicators(taxi, state.indicator);
-    showToast('AUTO-DRIVE ENGAGED', 'Cruising automatically to Victoria Memorial');
+    showToast('AUTO-TOUR ENGAGED', 'Victoria Memorial → College Street → Main Road');
   } else {
+    state.autoPhase = 'route';
+    state.autoTimer = 0;
     state.indicator = null;
     setTaxiIndicators(taxi, null);
     controls.accelerator?.classList.remove('active');
@@ -324,30 +368,60 @@ function setAutoDrive(enabled) {
   }
   controls.autoDrive?.classList.toggle('is-active', state.autoDrive);
   const label = controls.autoDrive?.querySelector('span');
-  if (label) label.textContent = state.autoDrive ? 'AUTO: ON' : 'AUTO: VICTORIA';
+  if (label) label.textContent = state.autoDrive ? 'AUTO: ON' : 'AUTO: TOUR';
 }
 
-function computeAutoDriveControl() {
-  const finalWp = VICTORIA_ROUTE[VICTORIA_ROUTE.length - 1];
-  const distToFinal = Math.hypot(finalWp.x - state.lateral, finalWp.z - state.z);
-  if (distToFinal <= 2.2) {
-    state.speed = 0;
-    setAutoDrive(false);
-    showToast('ARRIVED AT VICTORIA MEMORIAL', 'Auto-drive complete · Enjoy the view');
-    return { accelerating: false, braking: true, steerInput: 0 };
+function computeAutoDriveControl(dt) {
+  if (state.autoPhase === 'victoriaPause') {
+    state.autoTimer += dt;
+    if (state.autoTimer >= 0.9) {
+      state.autoPhase = 'victoriaReverse';
+      state.autoTimer = 0;
+      showToast('VICTORIA MEMORIAL', 'Reversing & turning back toward College Street');
+    }
+    return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
   }
 
-  while (state.autoWaypointIndex < VICTORIA_ROUTE.length - 1) {
-    const wp = VICTORIA_ROUTE[state.autoWaypointIndex];
+  if (state.autoPhase === 'victoriaReverse') {
+    state.autoTimer += dt;
+    if (state.z >= VICTORIA_PLAZA_Z + 8.5 || state.autoTimer >= 2.2) {
+      state.autoPhase = 'route';
+      state.autoTimer = 0;
+      state.autoWaypointIndex++;
+      return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
+    }
+    return { accelerating: false, braking: false, reverse: true, steerInput: 0.9 };
+  }
+
+  const finalWp = TOUR_ROUTE[TOUR_ROUTE.length - 1];
+  const distToFinal = Math.hypot(finalWp.x - state.lateral, finalWp.z - state.z);
+  if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 && distToFinal <= 2.6) {
+    state.speed = 0;
+    setAutoDrive(false);
+    showToast('TOUR COMPLETE', 'Back on the main road after Victoria & College Street');
+    return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
+  }
+
+  while (state.autoWaypointIndex < TOUR_ROUTE.length - 1) {
+    const wp = TOUR_ROUTE[state.autoWaypointIndex];
     const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
-    if (d < 4.2) {
+    if (wp.action === 'victoriaReverse') {
+      if (d < 3.2) {
+        state.speed = 0;
+        state.autoPhase = 'victoriaPause';
+        state.autoTimer = 0;
+        return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
+      }
+      break;
+    }
+    if (d < 4.5) {
       state.autoWaypointIndex++;
     } else {
       break;
     }
   }
 
-  const targetWp = VICTORIA_ROUTE[state.autoWaypointIndex];
+  const targetWp = TOUR_ROUTE[state.autoWaypointIndex];
   const nextIndicator = targetWp.indicator ?? null;
   if (state.indicator !== nextIndicator) {
     state.indicator = nextIndicator;
@@ -359,7 +433,10 @@ function computeAutoDriveControl() {
   const steerInput = THREE.MathUtils.clamp(-headingError * 1.55, -1, 1);
 
   let desiredSpeed = targetWp.maxSpeed;
-  if (state.autoWaypointIndex >= VICTORIA_ROUTE.length - 1 || distToFinal < 24) {
+  if (targetWp.action === 'victoriaReverse') {
+    const dAction = Math.hypot(targetWp.x - state.lateral, targetWp.z - state.z);
+    if (dAction < 22) desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (dAction - 1.2) * 3.5));
+  } else if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 || distToFinal < 24) {
     desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (distToFinal - 1.5) * 3.4));
   } else if (Math.abs(headingError) > 0.35) {
     desiredSpeed = Math.min(desiredSpeed, 36);
@@ -397,29 +474,31 @@ function computeAutoDriveControl() {
   const speedDiff = desiredSpeed - state.speed;
   const accelerating = speedDiff > 1.2 && desiredSpeed > 0.5;
   const braking = speedDiff < -2.2 || (desiredSpeed <= 0.5 && state.speed > 0.4);
-  return { accelerating, braking, steerInput };
+  return { accelerating, braking, reverse: false, steerInput };
 }
 
 function update(dt) {
   let accelerating;
   let braking;
+  let reverse;
   let steerInput;
   if (state.autoDrive) {
-    const auto = computeAutoDriveControl();
+    const auto = computeAutoDriveControl(dt);
     accelerating = auto.accelerating;
     braking = auto.braking;
+    reverse = auto.reverse;
     steerInput = auto.steerInput;
     controls.accelerator?.classList.toggle('active', accelerating);
-    controls.brake?.classList.toggle('active', braking);
+    controls.brake?.classList.toggle('active', braking || reverse);
   } else {
     accelerating = has('ArrowUp', 'w', 'W') || controls.accelerator?.classList.contains('active');
     braking = has('ArrowDown', 's', 'S') || state.brakeHeld || controls.brake?.classList.contains('active');
     steerInput = inputSteer();
+    if (braking) state.brakeTime += dt;
+    else state.brakeTime = 0;
+    reverse = braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
   }
-  setTaxiBraking(taxi, Boolean(braking));
-  if (braking && !state.autoDrive) state.brakeTime += dt;
-  else state.brakeTime = 0;
-  const reverse = !state.autoDrive && braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
+  setTaxiBraking(taxi, Boolean(braking || reverse));
   if (accelerating) state.speed += CONFIG.acceleration * dt;
   else if (reverse) state.speed -= CONFIG.acceleration * 0.58 * dt;
   else if (braking) state.speed = Math.abs(state.speed) < 2 ? 0 : state.speed - Math.sign(state.speed) * CONFIG.braking * dt;
