@@ -144,6 +144,34 @@
       </div>
     </div>
 
+    <div id="companionBubble" class="companion-bubble glass-card" hidden aria-live="polite">
+      <strong id="companionSpeaker">Partner</strong>
+      <span id="companionText"></span>
+    </div>
+
+    <div class="companion-actions" aria-label="Partner interactions">
+      <button id="jokeButton" class="glass-button companion-btn" type="button" title="Tell a joke & make her laugh (J)">
+        😄 <span>JOKE</span> <kbd>J</kbd>
+      </button>
+      <button id="sweetButton" class="glass-button companion-btn" type="button" title="Say something sweet (K)">
+        ❤️ <span>CHAT</span> <kbd>K</kbd>
+      </button>
+      <button id="highFiveButton" class="glass-button companion-btn" type="button" title="High five! (F)">
+        🙌 <span>HIGH-FIVE</span> <kbd>F</kbd>
+      </button>
+    </div>
+
+    <div id="boardPrompt" class="board-prompt glass-card" hidden aria-live="polite">
+      Press <kbd>Ctrl</kbd>+<kbd>B</kbd> to open door &amp; board taxi
+    </div>
+
+    <div id="touchJoystick" class="touch-joystick" aria-label="Move joystick">
+      <div class="joystick-ring">
+        <span class="joystick-hint">WALK / RUN</span>
+        <div id="joystickKnob" class="joystick-knob"></div>
+      </div>
+    </div>
+
     <div class="pedals" aria-label="Brake and accelerator pedals">
       <button class="pedal brake" data-control="brake" type="button" aria-label="Brake, hold for reverse">
         <span class="pedal-plate"><span class="pedal-pad"><span class="pedal-icon">&#9660;</span><span
@@ -186,10 +214,13 @@
       aria-controls="keyboardHelp" aria-label="Show keyboard controls">?</button>
     <aside id="keyboardHelp" class="help-panel glass-card" hidden aria-label="Keyboard controls">
       <strong>KEYBOARD CONTROLS</strong>
-      <span><kbd>W</kbd> / <kbd>↑</kbd> Accelerate</span>
-      <span><kbd>S</kbd> / <kbd>↓</kbd> Brake · hold to reverse</span>
-      <span><kbd>A</kbd> / <kbd>D</kbd> Steer</span>
-      <span><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> Indicators</span>
+      <span><kbd>W</kbd> / <kbd>↑</kbd> Walk / Accelerate</span>
+      <span><kbd>Shift</kbd> + <kbd>W</kbd> / <kbd>↑</kbd> Run (on foot)</span>
+      <span><kbd>S</kbd> / <kbd>↓</kbd> Back / Brake &amp; reverse</span>
+      <span><kbd>A</kbd> / <kbd>D</kbd> Strafe / Steer · Drag mouse to look</span>
+      <span><kbd>Ctrl</kbd> + <kbd>B</kbd> Board / Exit taxi</span>
+      <span><kbd>J</kbd> Tell Joke · <kbd>K</kbd> Sweet Chat · <kbd>F</kbd> High-Five</span>
+      <span><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> Indicators · <kbd>B</kbd> Doors</span>
       <span><kbd>M</kbd> Big Map · <kbd>V</kbd> Camera · <kbd>P</kbd> Pause · <kbd>H</kbd> Horn</span>
       <span><kbd>Ctrl</kbd> + <kbd>I</kbd> Taxi Music · <kbd>N</kbd> Day / Night</span>
     </aside>

@@ -42,6 +42,8 @@ import {
   roadCenterX,
 } from './src/roadLayout.js';
 import { createPassengerSystem } from './src/passengers.js';
+import { createCompanionSystem } from './src/companion.js';
+import { createDancingDadu } from './src/dadu.js';
 import { createHud } from './src/ui.js';
 import { createTrafficSystem } from './src/traffic.js';
 
@@ -204,6 +206,19 @@ const state = {
   wheelValueOrigin: 0,
   lateral: -3.2,
   z: 0,
+  mode: 'human', // 'human' | 'boarding' | 'exiting' | 'taxi'
+  humanX: -5.3,
+  humanZ: 0.2,
+  humanYaw: -0.35,
+  humanPitch: 0,
+  walkBobPhase: 0,
+  joyPointer: null,
+  joyX: 0,
+  joyY: 0,
+  boardTimer: 0,
+  boardStartPos: new THREE.Vector3(),
+  boardStartYaw: 0,
+  boardStartPitch: 0,
   camera: 'chase',
   paused: false,
   brakeHeld: false,
@@ -233,6 +248,15 @@ const controls = {
   pause: $('pauseButton'),
   autoDrive: $('autoDriveButton'),
   toast: $('toast'),
+  boardPrompt: $('boardPrompt'),
+  companionBubble: $('companionBubble'),
+  companionSpeaker: $('companionSpeaker'),
+  companionText: $('companionText'),
+  jokeButton: $('jokeButton'),
+  sweetButton: $('sweetButton'),
+  highFiveButton: $('highFiveButton'),
+  joystick: $('touchJoystick'),
+  joystickKnob: $('joystickKnob'),
   wheel: $('steeringWheel'),
   helpToggle: $('keyboardHelpToggle'),
   helpPanel: $('keyboardHelp'),
@@ -259,6 +283,20 @@ const passengers = createPassengerSystem(scene, CONFIG, (event, data) => {
   if (event === 'pickup') showToast('PASSENGER ON BOARD', `Destination: ${data.destination}`);
   if (event === 'dropoff') showToast('FARE COMPLETED', `${COIN_BADGE}${data.fare.toFixed(2)} added to driver cash`);
 });
+
+function showCompanionBubble({ speaker, text }) {
+  if (!controls.companionBubble || !controls.companionSpeaker || !controls.companionText) return;
+  controls.companionSpeaker.textContent = speaker;
+  controls.companionText.textContent = text;
+  controls.companionBubble.hidden = false;
+  clearTimeout(showCompanionBubble.timer);
+  showCompanionBubble.timer = setTimeout(() => {
+    if (controls.companionBubble) controls.companionBubble.hidden = true;
+  }, 4200);
+}
+
+const companion = createCompanionSystem(scene, { onSpeak: showCompanionBubble });
+const dancingDadu = createDancingDadu(scene, { x: -10.3, z: -6.0, y: 0.14 });
 const hud = createHud(CONFIG);
 const traffic = createTrafficSystem(scene, CONFIG, (event, data) => {
   if (event === 'wanted' || event === 'wantedReset') {
@@ -501,26 +539,196 @@ function computeAutoDriveControl(dt) {
   return { accelerating, braking, reverse: false, steerInput };
 }
 
-function update(dt) {
-  let accelerating;
-  let braking;
-  let reverse;
-  let steerInput;
-  if (state.autoDrive) {
-    const auto = computeAutoDriveControl(dt);
-    accelerating = auto.accelerating;
-    braking = auto.braking;
-    reverse = auto.reverse;
-    steerInput = auto.steerInput;
-    controls.accelerator?.classList.toggle('active', accelerating);
-    controls.brake?.classList.toggle('active', braking || reverse);
+const _humanTmp = new THREE.Vector3();
+const _boardDoorPos = new THREE.Vector3();
+const _boardSeatPos = new THREE.Vector3();
+
+function syncPlayerModeUI() {
+  const isHumanLike = state.mode !== 'taxi';
+  document.body.classList.toggle('mode-human', isHumanLike);
+  if (controls.boardPrompt) {
+    if (state.mode === 'human') {
+      const doorWorld = getTaxiDoorWorldPos(_boardDoorPos);
+      const dist = Math.hypot(state.humanX - doorWorld.x, state.humanZ - doorWorld.z);
+      const showPrompt = dist <= 4.8;
+      controls.boardPrompt.hidden = !showPrompt;
+      document.querySelector('.companion-actions')?.classList.toggle('shifted', showPrompt);
+    } else {
+      controls.boardPrompt.hidden = true;
+      document.querySelector('.companion-actions')?.classList.remove('shifted');
+    }
+  }
+}
+
+function getTaxiDoorWorldPos(out = _boardDoorPos) {
+  const sinH = Math.sin(state.heading);
+  const cosH = Math.cos(state.heading);
+  const lx = -1.25;
+  const lz = -0.45;
+  return out.set(
+    state.lateral + lx * cosH + lz * sinH,
+    getBridgeElevationY(state.z),
+    state.z - lx * sinH + lz * cosH
+  );
+}
+
+function getHumanGroundY(x, z) {
+  const bridgeY = getBridgeElevationY(z);
+  const distFromCenter = Math.abs(x - roadCenterX(z));
+  const onMainFootpath = bridgeY < 0.05 && distFromCenter >= 9.0 && distFromCenter <= 12.6;
+  return bridgeY + (onMainFootpath ? 0.14 : 0);
+}
+
+function handleBoardOrExit() {
+  if (state.mode === 'boarding' || state.mode === 'exiting') return;
+  if (state.mode === 'human') {
+    const doorWorld = getTaxiDoorWorldPos(_boardDoorPos);
+    const dist = Math.hypot(state.humanX - doorWorld.x, state.humanZ - doorWorld.z);
+    if (dist > 4.8) {
+      showToast('WALK CLOSER TO TAXI', 'Stand near the yellow Ambassador taxi and press Ctrl+B');
+      return;
+    }
+    state.mode = 'boarding';
+    state.boardTimer = 0;
+    state.boardStartPos.copy(camera.position);
+    state.boardStartYaw = state.humanYaw;
+    state.boardStartPitch = state.humanPitch;
+    state.frontLeftDoorOpen = true;
+    setTaxiDoors(taxi, { frontLeftOpen: true });
+    syncPlayerModeUI();
+    showToast('BOARDING TAXI', 'Opening door...');
+  } else if (state.mode === 'taxi') {
+    if (state.autoDrive) setAutoDrive(false);
+    if (Math.abs(state.speed) > 6) {
+      showToast('STOP TAXI FIRST', 'Brake to a stop before pressing Ctrl+B to exit');
+      return;
+    }
+    state.speed = 0;
+    state.mode = 'exiting';
+    state.boardTimer = 0;
+    state.boardStartPos.copy(localToWorld(0.40, 1.35, -0.20));
+    state.boardStartYaw = state.heading;
+    state.boardStartPitch = 0;
+    state.frontLeftDoorOpen = true;
+    setTaxiDoors(taxi, { frontLeftOpen: true });
+    syncPlayerModeUI();
+    showToast('EXITING TAXI', 'Stepping out onto the street...');
+  }
+}
+
+function updateHuman(dt) {
+  const keyFwd = (has('ArrowUp', 'w', 'W') ? 1 : 0) - (has('ArrowDown', 's', 'S') ? 1 : 0);
+  const keyStrafe = (has('d', 'D') ? 1 : 0) - (has('a', 'A') ? 1 : 0);
+  const fwdInput = THREE.MathUtils.clamp(keyFwd + state.joyY, -1, 1);
+  const strafeInput = THREE.MathUtils.clamp(keyStrafe + state.joyX, -1, 1);
+  const turnInput = (has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0);
+  if (turnInput !== 0) state.humanYaw += turnInput * 1.9 * dt;
+
+  const joyMag = Math.hypot(state.joyX, state.joyY);
+  const isRunning = (keys.has('Shift') && (keyFwd !== 0 || keyStrafe !== 0)) || joyMag > 0.78;
+  const moveMag = Math.min(1, Math.hypot(fwdInput, strafeInput));
+  const moveSpeed = isRunning ? 9.6 : 4.8 * Math.max(0.35, moveMag);
+
+  if (moveMag > 0.08) {
+    const sinY = Math.sin(state.humanYaw);
+    const cosY = Math.cos(state.humanYaw);
+    let vx = -sinY * fwdInput + cosY * strafeInput;
+    let vz = -cosY * fwdInput - sinY * strafeInput;
+    const len = Math.hypot(vx, vz) || 1;
+    vx /= len;
+    vz /= len;
+    state.humanX += vx * moveSpeed * dt;
+    state.humanZ += vz * moveSpeed * dt;
+    state.walkBobPhase += dt * (isRunning ? 14 : 9);
   } else {
-    accelerating = has('ArrowUp', 'w', 'W') || controls.accelerator?.classList.contains('active');
-    braking = has('ArrowDown', 's', 'S') || state.brakeHeld || controls.brake?.classList.contains('active');
-    steerInput = inputSteer();
-    if (braking) state.brakeTime += dt;
-    else state.brakeTime = 0;
-    reverse = braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
+    state.walkBobPhase = 0;
+  }
+
+  // Keep player outside the parked taxi's body footprint
+  const dx = state.humanX - state.lateral;
+  const dz = state.humanZ - state.z;
+  const sinH = Math.sin(state.heading);
+  const cosH = Math.cos(state.heading);
+  const lx = dx * cosH - dz * sinH;
+  const lz = dx * sinH + dz * cosH;
+  const halfCarW = 1.18;
+  const halfCarL = 2.45;
+  if (Math.abs(lx) < halfCarW && Math.abs(lz) < halfCarL) {
+    const pushX = halfCarW - Math.abs(lx);
+    const pushZ = halfCarL - Math.abs(lz);
+    let clx = lx;
+    let clz = lz;
+    if (pushX < pushZ) clx = (lx >= 0 ? 1 : -1) * halfCarW;
+    else clz = (lz >= 0 ? 1 : -1) * halfCarL;
+    state.humanX = state.lateral + clx * cosH + clz * sinH;
+    state.humanZ = state.z - clx * sinH + clz * cosH;
+  }
+
+  // Keep within reasonable street corridor bounds if not on side roads
+  syncPlayerModeUI();
+}
+
+function update(dt) {
+  if (state.mode === 'human') {
+    updateHuman(dt);
+  } else if (state.mode === 'boarding') {
+    state.boardTimer += dt;
+    if (state.boardTimer >= 0.85) {
+      state.mode = 'taxi';
+      state.frontLeftDoorOpen = false;
+      setTaxiDoors(taxi, { frontLeftOpen: false });
+      state.camera = 'driver';
+      resetLookForMode('driver');
+      if (controls.viewLabel) controls.viewLabel.textContent = 'DRIVER CAM';
+      syncPlayerModeUI();
+      ensureMusicPlaying();
+      syncMusicButton();
+      companion.reactToEvent('board');
+      showToast('TAXI CONTROLS ACTIVE', 'Drive with WASD / Pedals · V Camera · G Auto Tour · Ctrl+B Exit');
+    }
+  } else if (state.mode === 'exiting') {
+    state.boardTimer += dt;
+    if (state.boardTimer >= 0.75) {
+      const outPos = getTaxiDoorWorldPos(_boardDoorPos);
+      state.humanX = outPos.x - Math.cos(state.heading) * 0.7;
+      state.humanZ = outPos.z + Math.sin(state.heading) * 0.7;
+      state.humanYaw = state.heading;
+      state.humanPitch = 0;
+      state.mode = 'human';
+      state.frontLeftDoorOpen = false;
+      setTaxiDoors(taxi, { frontLeftOpen: false });
+      taxiRadio.pause();
+      syncMusicButton();
+      syncPlayerModeUI();
+      companion.reactToEvent('exit');
+      showToast('ON FOOT', 'W/↑ Walk · Shift+W/↑ Run · Drag to look · Ctrl+B to board');
+    }
+  }
+
+  let accelerating = false;
+  let braking = false;
+  let reverse = false;
+  let steerInput = 0;
+  if (state.mode === 'taxi') {
+    if (state.autoDrive) {
+      const auto = computeAutoDriveControl(dt);
+      accelerating = auto.accelerating;
+      braking = auto.braking;
+      reverse = auto.reverse;
+      steerInput = auto.steerInput;
+      controls.accelerator?.classList.toggle('active', accelerating);
+      controls.brake?.classList.toggle('active', braking || reverse);
+    } else {
+      accelerating = has('ArrowUp', 'w', 'W') || controls.accelerator?.classList.contains('active');
+      braking = has('ArrowDown', 's', 'S') || state.brakeHeld || controls.brake?.classList.contains('active');
+      steerInput = inputSteer();
+      if (braking) state.brakeTime += dt;
+      else state.brakeTime = 0;
+      reverse = braking && state.brakeTime > 0.4 && Math.abs(state.speed) < 14;
+    }
+  } else {
+    state.speed = 0;
+    state.brakeTime = 0;
   }
   setTaxiBraking(taxi, Boolean(braking || reverse));
   if (accelerating) state.speed += CONFIG.acceleration * dt;
@@ -594,18 +802,54 @@ function update(dt) {
   controls.indicatorRight?.classList.toggle('active', state.indicator === 'right' && indicatorBlinkOn);
   updateTaxiWheels(taxi, dt, moveStep / Math.max(dt, 0.0001), -state.steer * 0.32);
   cabinInterior.update(state.steer, performance.now());
-  openWorld?.update(state.lateral, state.z, dt);
+  const focusX = state.mode === 'taxi' ? state.lateral : state.humanX;
+  const focusZ = state.mode === 'taxi' ? state.z : state.humanZ;
+  const focusHeading = state.mode === 'taxi' ? state.heading : state.humanYaw;
+  openWorld?.update(focusX, focusZ, dt);
   const trafficHorn = () => traffic.honk();
   autoTraffic?.update(state.lateral, state.z, state.speed, dt, trafficHorn);
   jettaTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
   taxiTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
   busTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
-  pedestrians?.update(state.z, dt);
+  pedestrians?.update(focusZ, dt);
   collegeStreet?.update?.(dt, performance.now() * 0.001);
   howrahBridge?.update?.(dt, performance.now() * 0.001);
   passengers.update(state.lateral, state.z, state.speed, dt);
-  hud.update(passengers.getSnapshot(state.lateral, state.z), state.lateral, state.z, state.heading);
-  traffic.update(state.lateral, state.z, state.speed, dt, camera.position);
+  companion.update({
+    dt,
+    time: performance.now() * 0.001,
+    mode: state.mode,
+    humanX: state.humanX,
+    humanZ: state.humanZ,
+    humanYaw: state.humanYaw,
+    getGroundY: getHumanGroundY,
+    taxiPos: taxi.position,
+    taxiHeading: state.heading,
+    taxiVisible: taxi.userData.body.visible,
+    musicPlaying: state.musicEnabled && state.mode === 'taxi' && !taxiRadio.paused,
+    isNight,
+  });
+  dancingDadu.update(dt, performance.now() * 0.001, focusX, focusZ, isNight, () => {
+    const greeting = 'Nomoskar, Kemon achhen dada';
+    showCompanionBubble({
+      speaker: 'Dadu 👋',
+      text: greeting,
+    });
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(greeting);
+        utter.lang = 'en-IN';
+        utter.rate = 0.92;
+        utter.pitch = 0.85;
+        window.speechSynthesis.speak(utter);
+      }
+    } catch {
+      // Ignore speech synthesis errors
+    }
+  });
+  hud.update(passengers.getSnapshot(focusX, focusZ), focusX, focusZ, focusHeading);
+  traffic.update(focusX, focusZ, state.speed, dt, camera.position);
 
   const displaySpeedKmh = Math.abs(state.speed) * (60 / 96);
   if (controls.speed) controls.speed.textContent = String(Math.round(displaySpeedKmh)).padStart(2, '0');
@@ -645,8 +889,60 @@ function setLookTargetFromAngles(originWorld, yaw, pitch, dist = 16) {
   camera.lookAt(chaseTarget);
 }
 
+function setFirstPersonLook(originWorld, yaw, pitch, dist = 16) {
+  const cosP = Math.cos(pitch);
+  localDirection.set(-Math.sin(yaw) * cosP, Math.sin(pitch), -Math.cos(yaw) * cosP);
+  chaseTarget.copy(originWorld).addScaledVector(localDirection, dist);
+  camera.lookAt(chaseTarget);
+}
+
 function setCamera(dt) {
   const alpha = 1 - Math.exp(-CONFIG.cameraSmooth * dt);
+  if (state.mode === 'human') {
+    taxi.userData.body.visible = true;
+    cabinInterior.group.visible = false;
+    if (camera.fov !== 74) {
+      camera.fov = 74;
+      camera.updateProjectionMatrix();
+    }
+    const groundY = getHumanGroundY(state.humanX, state.humanZ);
+    const bob = state.walkBobPhase > 0 ? Math.sin(state.walkBobPhase) * 0.042 : 0;
+    camera.position.set(state.humanX, groundY + 1.68 + bob, state.humanZ);
+    setFirstPersonLook(camera.position, state.humanYaw, state.humanPitch, 18);
+    road.update(camera.position, camera.position);
+    return;
+  }
+
+  if (state.mode === 'boarding' || state.mode === 'exiting') {
+    taxi.userData.body.visible = true;
+    cabinInterior.group.visible = false;
+    if (camera.fov !== 75) {
+      camera.fov = 75;
+      camera.updateProjectionMatrix();
+    }
+    const dur = state.mode === 'boarding' ? 0.85 : 0.75;
+    const t = Math.min(1, state.boardTimer / dur);
+    const smooth = t * t * (3 - 2 * t);
+    const seatPos = _boardSeatPos.copy(localToWorld(0.40, 1.35, -0.20));
+    const doorOut = getTaxiDoorWorldPos(_boardDoorPos);
+    const outEye = _humanTmp.set(
+      doorOut.x - Math.cos(state.heading) * 0.7,
+      getHumanGroundY(doorOut.x, doorOut.z) + 1.68,
+      doorOut.z + Math.sin(state.heading) * 0.7
+    );
+    const fromPos = state.mode === 'boarding' ? state.boardStartPos : seatPos;
+    const toPos = state.mode === 'boarding' ? seatPos : outEye;
+    camera.position.lerpVectors(fromPos, toPos, smooth);
+    const targetYaw = state.heading;
+    const yaw = state.mode === 'boarding'
+      ? state.boardStartYaw + normalizeAngle(targetYaw - state.boardStartYaw) * smooth
+      : targetYaw;
+    const pitch = state.mode === 'boarding' ? state.boardStartPitch * (1 - smooth) : 0;
+    setFirstPersonLook(camera.position, yaw, pitch, 18);
+    road.update(taxi.position, camera.position);
+    return;
+  }
+
   const isExterior = state.camera === 'chase' || state.camera === 'orbit';
   taxi.userData.body.visible = isExterior;
   cabinInterior.group.visible = !isExterior;
@@ -738,8 +1034,8 @@ function toggleCamera() {
 }
 
 canvas?.addEventListener('pointerdown', (event) => {
-  if (state.camera === 'chase') return;
-  if (event.target.closest('.touch-controls, button')) return;
+  if (state.mode === 'taxi' && state.camera === 'chase') return;
+  if (event.target.closest('.touch-controls, .touch-joystick, button, .board-prompt')) return;
   state.lookPointer = event.pointerId;
   state.lookLastX = event.clientX;
   state.lookLastY = event.clientY;
@@ -752,6 +1048,13 @@ canvas?.addEventListener('pointermove', (event) => {
   const dy = event.clientY - state.lookLastY;
   state.lookLastX = event.clientX;
   state.lookLastY = event.clientY;
+
+  if (state.mode === 'human') {
+    const sensitivity = 0.0045;
+    state.humanYaw -= dx * sensitivity;
+    state.humanPitch = THREE.MathUtils.clamp(state.humanPitch - dy * sensitivity, -0.95, 1.05);
+    return;
+  }
 
   if (state.camera === 'orbit') {
     state.orbitYaw -= dx * 0.0075;
@@ -834,30 +1137,44 @@ state.musicTrackIndex = 0;
 
 function syncMusicButton() {
   if (!controls.music) return;
-  controls.music.dataset.playing = state.musicEnabled ? 'true' : 'false';
+  const active = state.musicEnabled && state.mode === 'taxi';
+  controls.music.dataset.playing = active ? 'true' : 'false';
   const track = MUSIC_TRACKS[state.musicTrackIndex];
-  controls.music.title = state.musicEnabled
+  controls.music.title = active
     ? `Stop taxi music: ${track.title} (Ctrl+I)`
-    : 'Start taxi music (Ctrl+I)';
-  controls.music.setAttribute('aria-label', state.musicEnabled ? 'Stop taxi music' : 'Start taxi music');
+    : state.mode === 'taxi'
+      ? 'Start taxi music (Ctrl+I)'
+      : 'Taxi music starts when you board the taxi (Ctrl+B)';
+  controls.music.setAttribute('aria-label', active ? 'Stop taxi music' : 'Start taxi music');
 }
 
 function playCurrentTrack() {
-  if (!state.musicEnabled) return;
+  if (!state.musicEnabled || state.mode !== 'taxi') return;
   const targetSrc = MUSIC_TRACKS[state.musicTrackIndex].src;
   if (!taxiRadio.src || !taxiRadio.src.endsWith(targetSrc.replace('./', ''))) {
     taxiRadio.src = targetSrc;
   }
-  taxiRadio.play().catch(() => {
-    // Browser autoplay policy may defer audio until first user interaction; unlocked below.
-  });
+  const playPromise = taxiRadio.play();
+  if (playPromise && typeof playPromise.then === 'function') {
+    playPromise
+      .then(() => {
+        if (!state.musicEnabled || state.mode !== 'taxi') taxiRadio.pause();
+      })
+      .catch(() => {
+        // Browser autoplay policy may defer audio until first user interaction; unlocked below.
+      });
+  }
 }
 
 function ensureMusicPlaying() {
-  if (state.musicEnabled && taxiRadio.paused) playCurrentTrack();
+  if (state.mode === 'taxi' && state.musicEnabled && taxiRadio.paused) playCurrentTrack();
 }
 
 function toggleMusic() {
+  if (state.mode !== 'taxi') {
+    showToast('TAXI RADIO', 'Board the taxi first (Ctrl+B) to play taxi music');
+    return;
+  }
   state.musicEnabled = !state.musicEnabled;
   if (state.musicEnabled) {
     playCurrentTrack();
@@ -873,13 +1190,19 @@ taxiRadio.addEventListener('ended', () => {
   state.musicTrackIndex = (state.musicTrackIndex + 1) % MUSIC_TRACKS.length;
   taxiRadio.src = MUSIC_TRACKS[state.musicTrackIndex].src;
   syncMusicButton();
-  if (state.musicEnabled) playCurrentTrack();
+  if (state.musicEnabled && state.mode === 'taxi') playCurrentTrack();
 });
 
 syncMusicButton();
-playCurrentTrack();
-window.addEventListener('pointerdown', ensureMusicPlaying, { passive: true });
-controls.music?.addEventListener('click', toggleMusic);
+window.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('#musicButton')) return;
+  ensureMusicPlaying();
+}, { passive: true });
+controls.music?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  toggleMusic();
+  controls.music.blur();
+});
 
 controls.camera?.addEventListener('click', toggleCamera);
 controls.autoDrive?.addEventListener('click', () => {
@@ -897,10 +1220,27 @@ controls.helpToggle?.addEventListener('click', () => {
   if (controls.helpPanel) controls.helpPanel.hidden = !open;
   controls.helpToggle.setAttribute('aria-expanded', String(open));
 });
-window.addEventListener('keydown', (event) => {
-  if (event.ctrlKey && event.key.toLowerCase() === 'i' && !event.repeat) {
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
     event.preventDefault();
-    toggleMusic();
+    event.stopPropagation();
+    if (!event.repeat) toggleMusic();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyB' || event.key.toLowerCase() === 'b')) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) handleBoardOrExit();
+    return;
+  }
+}, { capture: true });
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
+    event.preventDefault();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyB' || event.key.toLowerCase() === 'b')) {
+    event.preventDefault();
     return;
   }
   ensureMusicPlaying();
@@ -935,12 +1275,18 @@ window.addEventListener('keydown', (event) => {
       );
     }
   }
-  if (event.key.toLowerCase() === 'v' && !event.repeat) toggleCamera();
+  if (event.key.toLowerCase() === 'v' && !event.repeat && state.mode === 'taxi') toggleCamera();
   if (event.key.toLowerCase() === 'm' && !event.repeat) toggleBigMap();
   if (event.key === 'Escape' && controls.bigMapModal && !controls.bigMapModal.hidden) toggleBigMap(false);
   if (event.key.toLowerCase() === 'p' && !event.repeat) controls.pause?.click();
-  if (event.key.toLowerCase() === 'g' && !event.repeat) setAutoDrive(!state.autoDrive);
-  if (event.key.toLowerCase() === 'h' && !event.repeat) traffic.honk();
+  if (event.key.toLowerCase() === 'g' && !event.repeat && state.mode === 'taxi') setAutoDrive(!state.autoDrive);
+  if (event.key.toLowerCase() === 'h' && !event.repeat) {
+    traffic.honk();
+    companion.reactToEvent('honk');
+  }
+  if (event.key.toLowerCase() === 'j' && !event.repeat) companion.tellJoke();
+  if (event.key.toLowerCase() === 'k' && !event.repeat) companion.sweetTalk();
+  if (event.key.toLowerCase() === 'f' && !event.repeat) companion.highFive();
   if (event.key.toLowerCase() === 't' && !event.repeat) {
     state.headlightsOn = !state.headlightsOn;
     showToast(
@@ -957,8 +1303,54 @@ window.addEventListener('blur', () => {
   state.wheelPointer = null;
   state.wheelInput = 0;
   state.lookPointer = null;
+  state.joyPointer = null;
+  state.joyX = 0;
+  state.joyY = 0;
+  controls.joystick?.classList.remove('active');
+  if (controls.joystickKnob) controls.joystickKnob.style.transform = 'translate(0px, 0px)';
   document.querySelectorAll('.pedal.active').forEach((pedal) => pedal.classList.remove('active'));
 });
+
+function updateJoystickFromPointer(event) {
+  if (!controls.joystick) return;
+  const bounds = controls.joystick.getBoundingClientRect();
+  const maxR = bounds.width * 0.36;
+  const dx = event.clientX - (bounds.left + bounds.width / 2);
+  const dy = event.clientY - (bounds.top + bounds.height / 2);
+  const dist = Math.hypot(dx, dy);
+  const clamped = dist > maxR ? maxR / dist : 1;
+  const cx = dx * clamped;
+  const cy = dy * clamped;
+  state.joyX = cx / maxR;
+  state.joyY = -cy / maxR;
+  if (controls.joystickKnob) {
+    controls.joystickKnob.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
+  }
+}
+
+controls.joystick?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  state.joyPointer = event.pointerId;
+  controls.joystick.classList.add('active');
+  controls.joystick.setPointerCapture?.(event.pointerId);
+  updateJoystickFromPointer(event);
+});
+controls.joystick?.addEventListener('pointermove', (event) => {
+  if (state.joyPointer !== event.pointerId) return;
+  updateJoystickFromPointer(event);
+});
+function releaseJoystick(event) {
+  if (state.joyPointer !== event.pointerId) return;
+  state.joyPointer = null;
+  state.joyX = 0;
+  state.joyY = 0;
+  controls.joystick?.classList.remove('active');
+  if (controls.joystickKnob) controls.joystickKnob.style.transform = 'translate(0px, 0px)';
+}
+controls.joystick?.addEventListener('pointerup', releaseJoystick);
+controls.joystick?.addEventListener('pointercancel', releaseJoystick);
+controls.joystick?.addEventListener('lostpointercapture', releaseJoystick);
 document.querySelectorAll('.pedal').forEach((pedal) => {
   const down = (event) => {
     event.preventDefault();
@@ -1015,5 +1407,19 @@ window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false);
   composer.setSize(innerWidth, innerHeight);
 });
-showToast('SHIFT READY', '2nd right → 1st left: Victoria Memorial · 2nd left → 1st right: College Street');
+controls.boardPrompt?.addEventListener('click', handleBoardOrExit);
+controls.jokeButton?.addEventListener('click', () => {
+  companion.tellJoke();
+  controls.jokeButton.blur();
+});
+controls.sweetButton?.addEventListener('click', () => {
+  companion.sweetTalk();
+  controls.sweetButton.blur();
+});
+controls.highFiveButton?.addEventListener('click', () => {
+  companion.highFive();
+  controls.highFiveButton.blur();
+});
+syncPlayerModeUI();
+showToast('ON FOOT IN KOLKATA', 'W / ↑ Walk · Shift + W / ↑ Run · Drag mouse to look · Ctrl+B near taxi to board');
 requestAnimationFrame(frame);
