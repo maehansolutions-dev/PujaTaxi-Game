@@ -44,6 +44,7 @@ import {
 import { createPassengerSystem } from './src/passengers.js';
 import { createCompanionSystem } from './src/companion.js';
 import { createDancingDadu } from './src/dadu.js';
+import { createPlayerAvatar } from './src/playerAvatar.js';
 import { createHud } from './src/ui.js';
 import { createTrafficSystem } from './src/traffic.js';
 
@@ -211,6 +212,9 @@ const state = {
   humanZ: 0.2,
   humanYaw: -0.35,
   humanPitch: 0,
+  humanMoving: false,
+  humanRunning: false,
+  humanThirdPerson: false,
   walkBobPhase: 0,
   joyPointer: null,
   joyX: 0,
@@ -249,6 +253,8 @@ const controls = {
   autoDrive: $('autoDriveButton'),
   toast: $('toast'),
   boardPrompt: $('boardPrompt'),
+  doorActionBtn: $('doorActionButton'),
+  doorActionLabel: $('doorActionLabel'),
   companionBubble: $('companionBubble'),
   companionSpeaker: $('companionSpeaker'),
   companionText: $('companionText'),
@@ -297,6 +303,7 @@ function showCompanionBubble({ speaker, text }) {
 
 const companion = createCompanionSystem(scene, { onSpeak: showCompanionBubble });
 const dancingDadu = createDancingDadu(scene, { x: -10.3, z: -6.0, y: 0.14 });
+const playerAvatar = createPlayerAvatar(scene);
 const hud = createHud(CONFIG);
 const traffic = createTrafficSystem(scene, CONFIG, (event, data) => {
   if (event === 'wanted' || event === 'wantedReset') {
@@ -558,6 +565,12 @@ function syncPlayerModeUI() {
       document.querySelector('.companion-actions')?.classList.remove('shifted');
     }
   }
+  if (controls.viewLabel && state.mode === 'human') {
+    controls.viewLabel.textContent = state.humanThirdPerson ? '3RD PERSON' : 'EYE VIEW';
+  }
+  if (controls.doorActionLabel) {
+    controls.doorActionLabel.textContent = state.mode === 'taxi' ? 'EXIT TAXI' : 'ENTER TAXI';
+  }
 }
 
 function getTaxiDoorWorldPos(out = _boardDoorPos) {
@@ -629,7 +642,10 @@ function updateHuman(dt) {
   const moveMag = Math.min(1, Math.hypot(fwdInput, strafeInput));
   const moveSpeed = isRunning ? 9.6 : 4.8 * Math.max(0.35, moveMag);
 
-  if (moveMag > 0.08) {
+  state.humanMoving = moveMag > 0.08;
+  state.humanRunning = state.humanMoving && isRunning;
+
+  if (state.humanMoving) {
     const sinY = Math.sin(state.humanYaw);
     const cosY = Math.cos(state.humanYaw);
     let vx = -sinY * fwdInput + cosY * strafeInput;
@@ -835,6 +851,13 @@ function update(dt) {
       speaker: 'Dadu 👋',
       text: greeting,
     });
+    playerAvatar.waveBack();
+    setTimeout(() => {
+      showCompanionBubble({
+        speaker: 'You 👋',
+        text: 'Nomoskar Dadu! Bhalo achhi, apni kemon achhen?',
+      });
+    }, 1500);
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -847,6 +870,24 @@ function update(dt) {
     } catch {
       // Ignore speech synthesis errors
     }
+  });
+  const inTaxi = state.mode === 'taxi';
+  const driverSeat = inTaxi ? localToWorld(0.44, -0.18, -0.26) : null;
+  playerAvatar.update({
+    dt,
+    time: performance.now() * 0.001,
+    visible: true,
+    seated: inTaxi,
+    x: inTaxi ? driverSeat.x : state.humanX,
+    y: inTaxi ? driverSeat.y : getHumanGroundY(state.humanX, state.humanZ),
+    z: inTaxi ? driverSeat.z : state.humanZ,
+    yaw: inTaxi ? state.heading + Math.PI : state.humanYaw,
+    moving: state.humanMoving && state.mode === 'human',
+    running: state.humanRunning && state.mode === 'human',
+    firstPerson: inTaxi ? state.camera === 'driver' : !state.humanThirdPerson,
+    steer: state.steer,
+    taxiPos: taxi.position,
+    taxiHeading: state.heading,
   });
   hud.update(passengers.getSnapshot(focusX, focusZ), focusX, focusZ, focusHeading);
   traffic.update(focusX, focusZ, state.speed, dt, camera.position);
@@ -907,8 +948,20 @@ function setCamera(dt) {
     }
     const groundY = getHumanGroundY(state.humanX, state.humanZ);
     const bob = state.walkBobPhase > 0 ? Math.sin(state.walkBobPhase) * 0.042 : 0;
-    camera.position.set(state.humanX, groundY + 1.68 + bob, state.humanZ);
-    setFirstPersonLook(camera.position, state.humanYaw, state.humanPitch, 18);
+    if (state.humanThirdPerson) {
+      const camX = state.humanX + Math.sin(state.humanYaw) * 3.1;
+      const camZ = state.humanZ + Math.cos(state.humanYaw) * 3.1;
+      camera.position.lerp(_humanTmp.set(camX, groundY + 2.1, camZ), alpha);
+      chaseTarget.set(
+        state.humanX - Math.sin(state.humanYaw) * 2.5,
+        groundY + 1.35 + state.humanPitch * 2.0,
+        state.humanZ - Math.cos(state.humanYaw) * 2.5
+      );
+      camera.lookAt(chaseTarget);
+    } else {
+      camera.position.set(state.humanX, groundY + 1.68 + bob, state.humanZ);
+      setFirstPersonLook(camera.position, state.humanYaw, state.humanPitch, 18);
+    }
     road.update(camera.position, camera.position);
     return;
   }
@@ -946,7 +999,7 @@ function setCamera(dt) {
   const isExterior = state.camera === 'chase' || state.camera === 'orbit';
   taxi.userData.body.visible = isExterior;
   cabinInterior.group.visible = !isExterior;
-  cabinInterior.setDriverVisible(state.camera !== 'driver');
+  cabinInterior.setDriverVisible(false);
 
   if (state.camera === 'chase') {
     const nextFov = 68 + Math.min(10, Math.abs(state.speed) * 0.065);
@@ -1025,6 +1078,15 @@ function resetLookForMode(modeId) {
 }
 
 function toggleCamera() {
+  if (state.mode === 'human') {
+    state.humanThirdPerson = !state.humanThirdPerson;
+    syncPlayerModeUI();
+    showToast(
+      'CAMERA VIEW',
+      state.humanThirdPerson ? 'Third-person suit view · Press V for eye view' : 'First-person eye view · Press V for 3rd person'
+    );
+    return;
+  }
   const idx = CAMERA_MODES.findIndex((m) => m.id === state.camera);
   const next = CAMERA_MODES[(idx + 1) % CAMERA_MODES.length];
   state.camera = next.id;
@@ -1195,6 +1257,7 @@ taxiRadio.addEventListener('ended', () => {
 
 syncMusicButton();
 window.addEventListener('pointerdown', (event) => {
+  companion.greetPlayer();
   if (event.target.closest('#musicButton')) return;
   ensureMusicPlaying();
 }, { passive: true });
@@ -1244,6 +1307,7 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   ensureMusicPlaying();
+  companion.greetPlayer();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
   if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     if (!event.repeat) {
@@ -1275,7 +1339,7 @@ window.addEventListener('keydown', (event) => {
       );
     }
   }
-  if (event.key.toLowerCase() === 'v' && !event.repeat && state.mode === 'taxi') toggleCamera();
+  if (event.key.toLowerCase() === 'v' && !event.repeat && (state.mode === 'taxi' || state.mode === 'human')) toggleCamera();
   if (event.key.toLowerCase() === 'm' && !event.repeat) toggleBigMap();
   if (event.key === 'Escape' && controls.bigMapModal && !controls.bigMapModal.hidden) toggleBigMap(false);
   if (event.key.toLowerCase() === 'p' && !event.repeat) controls.pause?.click();
@@ -1408,6 +1472,10 @@ window.addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);
 });
 controls.boardPrompt?.addEventListener('click', handleBoardOrExit);
+controls.doorActionBtn?.addEventListener('click', () => {
+  handleBoardOrExit();
+  controls.doorActionBtn.blur();
+});
 controls.jokeButton?.addEventListener('click', () => {
   companion.tellJoke();
   controls.jokeButton.blur();

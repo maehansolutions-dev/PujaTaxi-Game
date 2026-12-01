@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { loadGLTF } from './gltfCache.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
-const SAREE_MODEL_URL = './models/traditional_indian_saree_model.glb';
+const PARTNER_FBX_URL = './models/woman_in_shorts.fbx';
 
 const JOKES = [
   {
@@ -32,7 +32,7 @@ const JOKES = [
 
 const SWEET_LINES = [
   {
-    you: 'You look stunning in that saree tonight.',
+    you: 'You look stunning in that salwar kameez tonight.',
     her: 'Stoppp, you’re making me blush right here on the street! 🥰✨',
   },
   {
@@ -44,9 +44,16 @@ const SWEET_LINES = [
     her: 'Always yes! Two cups of bhar-er cha, extra elaichi! ☕💛',
   },
   {
-    you: 'You’re my favourite co-passenger for life.',
-    her: 'And you’re stuck with me in the passenger seat forever! 😘',
+    you: 'You’re my favourite partner for life.',
+    her: 'And you’re stuck with me forever, babe! 😘',
   },
+];
+
+const HIGH_FIVE_LINES = [
+  'Up high! 🙌 Best team in Kolkata!',
+  'High five! ✨ Nobody’s catching us tonight!',
+  'Boom! 🙌 That’s my favourite driver right there!',
+  'Slap it! 😄🙌 Ready for the next adventure!',
 ];
 
 function normalizeAngle(a) {
@@ -56,12 +63,109 @@ function normalizeAngle(a) {
   return x;
 }
 
-const HIGH_FIVE_LINES = [
-  'Up high! 🙌 Best team in Kolkata!',
-  'High five! ✨ Nobody’s catching us tonight!',
-  'Boom! 🙌 That’s my favourite driver right there!',
-  'Slap it! 😄🙌 Ready for the next adventure!',
-];
+function makeKurtiTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  // Dusty rose / blush pink kurti fabric
+  ctx.fillStyle = '#cf837e';
+  ctx.fillRect(0, 0, 256, 256);
+  // Subtle woven linen grain
+  ctx.fillStyle = 'rgba(255, 240, 238, 0.08)';
+  for (let y = 0; y < 256; y += 6) ctx.fillRect(0, y, 256, 1);
+  // Gold coin/scallop border along bottom hem & side edges (matching reference image)
+  ctx.fillStyle = '#9c4e48';
+  ctx.fillRect(0, 236, 256, 20);
+  ctx.fillStyle = '#e7c55c';
+  for (let x = 8; x < 256; x += 14) {
+    ctx.beginPath();
+    ctx.arc(x, 246, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePolkaSalwarTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  // Cream / off-white Patiala salwar base
+  ctx.fillStyle = '#ede6dc';
+  ctx.fillRect(0, 0, 256, 256);
+  // Soft dusty-taupe polka dots matching reference
+  ctx.fillStyle = '#a4877d';
+  const step = 28;
+  for (let row = 0; row < 10; row++) {
+    const offsetX = (row % 2) * (step / 2);
+    for (let col = -1; col < 10; col++) {
+      ctx.beginPath();
+      ctx.arc(col * step + offsetX, row * step + 10, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function findBoneBySuffix(root, shortName) {
+  let found = null;
+  root.traverse((obj) => {
+    if (found) return;
+    if (obj.isBone && (obj.name.endsWith(shortName) || obj.name.endsWith(`:${shortName}`))) {
+      found = obj;
+    }
+  });
+  return found;
+}
+
+function computeAimedLocalQuat(bone, childBone, desiredWorldDir) {
+  if (!bone || !childBone || !bone.parent) return bone?.quaternion.clone() ?? new THREE.Quaternion();
+  bone.updateMatrixWorld(true);
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  bone.getWorldPosition(p0);
+  childBone.getWorldPosition(p1);
+  const currentDir = p1.sub(p0).normalize();
+  const targetDir = desiredWorldDir.clone().normalize();
+  const deltaWorld = new THREE.Quaternion().setFromUnitVectors(currentDir, targetDir);
+
+  const worldQ = new THREE.Quaternion();
+  bone.getWorldQuaternion(worldQ);
+  const newWorldQ = deltaWorld.multiply(worldQ);
+
+  const parentWorldQ = new THREE.Quaternion();
+  bone.parent.getWorldQuaternion(parentWorldQ);
+  return parentWorldQ.invert().multiply(newWorldQ);
+}
+
+function speakPunkGirlVoice(text) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    const voices = synth.getVoices();
+    const femaleVoice =
+      voices.find((v) => /zira|hazel|susan|samantha|victoria|karen|heera|neerja|female|aria|jenny/i.test(v.name)) ||
+      voices.find((v) => v.lang && v.lang.startsWith('en'));
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    if (femaleVoice) utter.voice = femaleVoice;
+    utter.lang = femaleVoice?.lang || 'en-US';
+    // Upbeat, edgy punk-girl cadence
+    utter.pitch = 1.28;
+    utter.rate = 1.14;
+    synth.speak(utter);
+  } catch {
+    // Ignore speech synthesis errors
+  }
+}
 
 function playWarmChime(type = 'laugh') {
   try {
@@ -71,13 +175,12 @@ function playWarmChime(type = 'laugh') {
     const ctx = playWarmChime.ctx;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     if (type === 'highfive') {
-      // Crisp clap + bright chime
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(680, now);
-      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.08);
+      osc.frequency.setValueAtTime(700, now);
+      osc.frequency.exponentialRampToValueAtTime(1240, now + 0.08);
       gain.gain.setValueAtTime(0.14, now);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
       osc.connect(gain);
@@ -102,93 +205,45 @@ function playWarmChime(type = 'laugh') {
       osc.stop(now + i * 0.07 + 0.26);
     });
   } catch {
-    // Ignore audio errors if blocked
+    // Ignore audio errors
   }
 }
 
 export function createCompanionSystem(scene, { onSpeak } = {}) {
   const root = new THREE.Group();
-  const pivot = new THREE.Group();
-  root.add(pivot);
-  const companionLight = new THREE.PointLight(0xffdfb8, 1.8, 5.5, 1.6);
-  companionLight.position.set(0, 1.65, 0.65);
+  const companionLight = new THREE.PointLight(0xffdfb8, 1.8, 6.0, 1.5);
+  companionLight.position.set(0, 1.75, 0.75);
   root.add(companionLight);
   scene.add(root);
 
-  // Subtle warm fallback while GLB streams in
-  const fallbackGroup = new THREE.Group();
-  const sareeMat = new THREE.MeshStandardMaterial({ color: 0xb82842, roughness: 0.72 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xb57c58, roughness: 0.65 });
-  const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.24, 12), sareeMat);
-  bodyMesh.position.y = 0.68;
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skinMat);
-  headMesh.position.y = 1.46;
-  fallbackGroup.add(bodyMesh, headMesh);
-  pivot.add(fallbackGroup);
-
-  let mixer = null;
-  let modelRoot = null;
-  let standingHeight = 1.64;
-
-  loadGLTF(SAREE_MODEL_URL)
-    .then((gltf) => {
-      const model = gltf.scene.clone(true);
-      const wrap = new THREE.Group();
-      wrap.add(model);
-      wrap.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(wrap);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const scale = standingHeight / (size.y > 0.1 ? size.y : 1.64);
-      model.scale.multiplyScalar(scale);
-      wrap.updateMatrixWorld(true);
-      const sBox = new THREE.Box3().setFromObject(wrap);
-      const ctr = new THREE.Vector3();
-      sBox.getCenter(ctr);
-      model.position.x -= ctr.x;
-      model.position.z -= ctr.z;
-      model.position.y -= sBox.min.y;
-      model.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = false;
-          obj.receiveShadow = true;
-          obj.frustumCulled = false;
-        }
-      });
-      pivot.clear();
-      pivot.add(wrap);
-      modelRoot = wrap;
-
-      if (gltf.animations && gltf.animations.length > 0) {
-        mixer = new THREE.AnimationMixer(model);
-        const action = mixer.clipAction(gltf.animations[0]);
-        action.play();
-      }
-    })
-    .catch(() => {
-      // Keep fallback figure if model fails to load
-    });
+  let model = null;
+  const bones = {};
+  const restQuat = {};
+  const downQuat = {};
+  const _swingQuat = new THREE.Quaternion();
+  const _tiltQuat = new THREE.Quaternion();
+  const _xAxis = new THREE.Vector3(1, 0, 0);
+  const _zAxis = new THREE.Vector3(0, 0, 1);
 
   const state = {
-    x: -4.2,
+    x: -9.8,
     y: 0,
-    z: -1.4,
-    yaw: -0.35,
-    goalX: -4.2,
-    goalZ: -1.4,
-    behavior: 'idle', // 'idle' | 'stroll' | 'follow' | 'admireTaxi'
+    z: -1.8,
+    yaw: 0.4,
+    goalX: -9.8,
+    goalZ: -1.8,
+    behavior: 'explore', // 'explore' | 'pause' | 'withYou'
     behaviorTimer: 2.5,
-    glanceYaw: 0,
     walkPhase: 0,
     laughTimer: 0,
     highFiveTimer: 0,
-    playTimer: 0,
+    waveTimer: 0,
     reactTimer: 0,
+    greetedOnStart: false,
     jokeIndex: 0,
     sweetIndex: 0,
     highFiveIndex: 0,
     seated: false,
-    lastMusicPlaying: false,
     visitedLandmarks: new Set(),
   };
 
@@ -199,8 +254,8 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     const tCos = Math.cos(taxiHeading);
     const tlx = tdx * tCos - tdz * tSin;
     const tlz = tdx * tSin + tdz * tCos;
-    if (Math.abs(tlx) < 1.3 && Math.abs(tlz) < 2.6) {
-      const clx = (tlx >= 0 ? 1 : -1) * 1.45;
+    if (Math.abs(tlx) < 1.25 && Math.abs(tlz) < 2.55) {
+      const clx = (tlx >= 0 ? 1 : -1) * 1.4;
       return {
         x: taxiPos.x + clx * tCos + tlz * tSin,
         z: taxiPos.z - clx * tSin + tlz * tCos,
@@ -209,20 +264,230 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     return { x: px, z: pz };
   }
 
+  function attachSalwarKameez(fbx) {
+    const goldTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xe6c35a,
+      roughness: 0.38,
+      metalness: 0.55,
+    });
+    const banglePurpleMat = new THREE.MeshStandardMaterial({
+      color: 0x7b1fa2,
+      roughness: 0.3,
+      metalness: 0.5,
+    });
+
+    // Apply fitted Salwar Kameez directly onto her Ch02_body mesh via rest-pose shader mapping
+    // (zero bulky cylinder tubes — moves seamlessly with every bend of her body!)
+    fbx.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const isBody = (obj.name || '').toLowerCase().includes('body') ||
+        mats.some((m) => (m?.name || '').toLowerCase().includes('body'));
+      if (!isBody) return;
+
+      obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.computeBoundingBox ? obj.geometry.boundingBox : null;
+      const dx = bb ? bb.max.x - bb.min.x : 1;
+      const dy = bb ? bb.max.y - bb.min.y : 164;
+      const dz = bb ? bb.max.z - bb.min.z : 1;
+      // Detect whether raw FBX geometry is Y-up or Z-up by choosing the tallest bounding-box axis
+      const useZUp = dz > dy && dz > dx;
+      const minH = bb ? (useZUp ? bb.min.z : bb.min.y) : 0;
+      const height = Math.max(1, useZUp ? dz : dy);
+      const centerX = bb ? (bb.min.x + bb.max.x) * 0.5 : 0;
+
+      for (const mat of mats) {
+        if (!mat || mat.userData.salwarPatched) continue;
+        mat.userData.salwarPatched = true;
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uMinH = { value: minH };
+          shader.uniforms.uHeight = { value: height };
+          shader.uniforms.uCenterX = { value: centerX };
+          shader.uniforms.uUseZUp = { value: useZUp ? 1.0 : 0.0 };
+
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nvarying vec3 vRestPos;'
+            )
+            .replace(
+              '#include <begin_vertex>',
+              '#include <begin_vertex>\nvRestPos = position;'
+            );
+
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              varying vec3 vRestPos;
+              uniform float uMinH;
+              uniform float uHeight;
+              uniform float uCenterX;
+              uniform float uUseZUp;`
+            )
+            .replace(
+              '#include <map_fragment>',
+              `#include <map_fragment>
+              float vertCoord = mix(vRestPos.y, vRestPos.z, uUseZUp);
+              float depthCoord = mix(vRestPos.z, vRestPos.y, uUseZUp);
+              float h = clamp((vertCoord - uMinH) / uHeight, 0.0, 1.0);
+              float xNorm = abs(vRestPos.x - uCenterX) / uHeight;
+
+              // Gold juttis at feet + payal anklet ring
+              if (h < 0.065) {
+                diffuseColor.rgb = vec3(0.85, 0.70, 0.34);
+              } else if (h < 0.078) {
+                diffuseColor.rgb = vec3(0.92, 0.78, 0.36);
+              } else if (h < 0.46) {
+                // Cream Patiala salwar with dusty-rose polka dots
+                vec2 dotCell = fract(vec2(vRestPos.x + depthCoord * 0.85, vertCoord) / (uHeight * 0.045)) - 0.5;
+                float isDot = 1.0 - smoothstep(0.18, 0.24, length(dotCell));
+                vec3 cream = vec3(0.92, 0.89, 0.85);
+                vec3 dotCol = vec3(0.64, 0.51, 0.48);
+                diffuseColor.rgb = mix(cream, dotCol, isDot);
+              } else if (h >= 0.46 && h < 0.835 && xNorm < 0.155) {
+                // Dusty-rose sleeveless kurti with gold coin border at hem & neckline
+                vec3 rose = vec3(0.81, 0.51, 0.49);
+                vec3 gold = vec3(0.91, 0.77, 0.36);
+                float hemBand = step(h, 0.49);
+                float neckBand = step(0.775, h) * step(xNorm, 0.08);
+                float coinPat = step(0.38, sin((vRestPos.x + depthCoord) / (uHeight * 0.012)));
+                float isGold = clamp((hemBand + neckBand) * coinPat, 0.0, 1.0);
+                diffuseColor.rgb = mix(rose, gold, isGold);
+              } else if (h >= 0.56 && h < 0.835 && xNorm >= 0.155) {
+                // Keep upper sleeves dusty-rose too so no orange hoodie shows
+                diffuseColor.rgb = vec3(0.81, 0.51, 0.49);
+              }`
+            );
+        };
+        mat.needsUpdate = true;
+      }
+    });
+
+    // Keep only the fitted purple & gold bangles (churi) on both wrists
+    for (const armName of ['LeftForeArm', 'RightForeArm']) {
+      if (bones[armName]) {
+        for (let i = 0; i < 3; i++) {
+          const bangle = new THREE.Mesh(
+            new THREE.TorusGeometry(4.4, 0.55, 5, 12),
+            i === 1 ? goldTrimMat : banglePurpleMat
+          );
+          bangle.position.set(0, 21 + i * 1.4, 0);
+          bangle.rotation.x = Math.PI / 2;
+          bones[armName].add(bangle);
+        }
+      }
+    }
+  }
+
+  const loader = new FBXLoader();
+  loader.load(
+    PARTNER_FBX_URL,
+    (fbx) => {
+      fbx.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(fbx);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 1.64 / (size.y > 0.01 ? size.y : 164);
+      fbx.scale.setScalar(scale);
+
+      fbx.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(fbx);
+      const ctr = new THREE.Vector3();
+      scaledBox.getCenter(ctr);
+      fbx.position.x -= ctr.x;
+      fbx.position.z -= ctr.z;
+      fbx.position.y -= scaledBox.min.y;
+
+      fbx.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+      });
+
+      const boneNames = [
+        'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
+        'LeftArm', 'LeftForeArm', 'LeftHand',
+        'RightArm', 'RightForeArm', 'RightHand',
+        'LeftUpLeg', 'LeftLeg', 'LeftFoot',
+        'RightUpLeg', 'RightLeg', 'RightFoot',
+      ];
+      for (const bName of boneNames) {
+        const b = findBoneBySuffix(fbx, bName);
+        if (b) {
+          bones[bName] = b;
+          restQuat[bName] = b.quaternion.clone();
+        }
+      }
+
+      fbx.updateMatrixWorld(true);
+      if (bones.LeftArm && bones.LeftForeArm) {
+        downQuat.LeftArm = computeAimedLocalQuat(bones.LeftArm, bones.LeftForeArm, new THREE.Vector3(0.18, -1, 0.05));
+        bones.LeftArm.quaternion.copy(downQuat.LeftArm);
+      }
+      if (bones.RightArm && bones.RightForeArm) {
+        downQuat.RightArm = computeAimedLocalQuat(bones.RightArm, bones.RightForeArm, new THREE.Vector3(-0.18, -1, 0.05));
+        bones.RightArm.quaternion.copy(downQuat.RightArm);
+      }
+      fbx.updateMatrixWorld(true);
+      if (bones.LeftForeArm && bones.LeftHand) {
+        downQuat.LeftForeArm = computeAimedLocalQuat(bones.LeftForeArm, bones.LeftHand, new THREE.Vector3(0.08, -1, 0.16));
+        bones.LeftForeArm.quaternion.copy(downQuat.LeftForeArm);
+      }
+      if (bones.RightForeArm && bones.RightHand) {
+        downQuat.RightForeArm = computeAimedLocalQuat(bones.RightForeArm, bones.RightHand, new THREE.Vector3(-0.08, -1, 0.16));
+        bones.RightForeArm.quaternion.copy(downQuat.RightForeArm);
+      }
+
+      // Compute exact seated thigh-forward & calf-down quaternions in model space
+      if (bones.LeftUpLeg && bones.LeftLeg) {
+        downQuat.LeftThighSeat = computeAimedLocalQuat(bones.LeftUpLeg, bones.LeftLeg, new THREE.Vector3(0.05, -0.15, 1));
+      }
+      if (bones.RightUpLeg && bones.RightLeg) {
+        downQuat.RightThighSeat = computeAimedLocalQuat(bones.RightUpLeg, bones.RightLeg, new THREE.Vector3(-0.05, -0.15, 1));
+      }
+      if (bones.LeftLeg && bones.LeftFoot) {
+        if (downQuat.LeftThighSeat) bones.LeftUpLeg.quaternion.copy(downQuat.LeftThighSeat);
+        fbx.updateMatrixWorld(true);
+        downQuat.LeftCalfSeat = computeAimedLocalQuat(bones.LeftLeg, bones.LeftFoot, new THREE.Vector3(0, -1, 0.12));
+        bones.LeftUpLeg.quaternion.copy(restQuat.LeftUpLeg);
+      }
+      if (bones.RightLeg && bones.RightFoot) {
+        if (downQuat.RightThighSeat) bones.RightUpLeg.quaternion.copy(downQuat.RightThighSeat);
+        fbx.updateMatrixWorld(true);
+        downQuat.RightCalfSeat = computeAimedLocalQuat(bones.RightLeg, bones.RightFoot, new THREE.Vector3(0, -1, 0.12));
+        bones.RightUpLeg.quaternion.copy(restQuat.RightUpLeg);
+      }
+
+      attachSalwarKameez(fbx);
+      root.add(fbx);
+      model = fbx;
+    },
+    undefined,
+    () => {}
+  );
+
   function speak(speaker, text, mood = 'warm') {
     onSpeak?.({ speaker, text, mood });
   }
 
-  function triggerLaugh() {
-    state.laughTimer = 2.6;
-    state.reactTimer = 2.6;
-    playWarmChime('laugh');
+  function greetPlayer() {
+    if (state.greetedOnStart) return;
+    state.greetedOnStart = true;
+    state.waveTimer = 2.4;
+    state.reactTimer = 2.4;
+    const line = "Heyyy handsome! Ready to take Kolkata together?";
+    speak('Partner 💕', line, 'sweet');
+    speakPunkGirlVoice(line);
   }
 
   function tellJoke() {
     const item = JOKES[state.jokeIndex % JOKES.length];
     state.jokeIndex++;
-    triggerLaugh();
+    state.laughTimer = 2.6;
+    state.reactTimer = 2.6;
+    playWarmChime('laugh');
     speak('You → Partner', `"${item.you}"`, 'joke');
     clearTimeout(tellJoke.replyTimer);
     tellJoke.replyTimer = setTimeout(() => {
@@ -243,7 +508,7 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
   }
 
   function highFive() {
-    state.highFiveTimer = 1.25;
+    state.highFiveTimer = 1.6;
     state.reactTimer = 2.0;
     playWarmChime('highfive');
     const line = HIGH_FIVE_LINES[state.highFiveIndex % HIGH_FIVE_LINES.length];
@@ -254,18 +519,18 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
   function reactToEvent(kind, detail = '') {
     if (kind === 'board') {
       state.reactTimer = 1.8;
-      speak('Partner ❤️', 'Shotgun! Ready for a Kolkata drive together! ✨', 'sweet');
+      speak('Partner ❤️', 'Shotgun! Keep me close on this drive, babe ✨', 'sweet');
     } else if (kind === 'exit') {
       state.reactTimer = 1.5;
-      speak('Partner', 'Let’s stroll around! Hold my hand if it gets crowded 😊', 'warm');
+      speak('Partner 💕', 'Come here, let’s walk together!', 'warm');
     } else if (kind === 'musicOn') {
       state.reactTimer = 2.0;
       speak('Partner 🎶', `Ooh, "${detail}"! Love this track, leave it on!`, 'music');
     } else if (kind === 'honk') {
       if (state.reactTimer > 0.2) return;
+      state.laughTimer = 1.8;
       state.reactTimer = 2.0;
       speak('Partner 😄', 'Honking at Kolkata traffic? Good luck with that! 😂', 'laugh');
-      triggerLaugh();
     } else if (kind === 'landmark' && !state.visitedLandmarks.has(detail)) {
       state.visitedLandmarks.add(detail);
       state.reactTimer = 2.4;
@@ -290,53 +555,68 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     getGroundY,
     taxiPos,
     taxiHeading,
-    taxiVisible,
     musicPlaying,
     isNight,
   }) {
-    if (mixer) mixer.update(dt);
     if (state.laughTimer > 0) state.laughTimer = Math.max(0, state.laughTimer - dt);
     if (state.highFiveTimer > 0) state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
-    if (state.playTimer > 0) state.playTimer = Math.max(0, state.playTimer - dt);
+    if (state.waveTimer > 0) state.waveTimer = Math.max(0, state.waveTimer - dt);
     if (state.reactTimer > 0) state.reactTimer = Math.max(0, state.reactTimer - dt);
 
     if (mode === 'taxi') {
-      // Seated in the front-left passenger seat inside the Ambassador taxi
       state.seated = true;
       root.visible = true;
+      companionLight.intensity = isNight ? 1.2 : 0;
       const sinH = Math.sin(taxiHeading);
       const cosH = Math.cos(taxiHeading);
-      // Passenger seat local coords: (-0.38, 0.24, -0.22) so upper body & saree sit cleanly on seat
       const lx = -0.38;
-      const lz = -0.22;
+      const lz = -0.26;
       root.position.set(
         taxiPos.x + lx * cosH + lz * sinH,
-        taxiPos.y + 0.16,
+        taxiPos.y - 0.18,
         taxiPos.z - lx * sinH + lz * cosH
       );
       root.rotation.y = taxiHeading + Math.PI;
 
-      // Slight seated scale & gentle music sway / laugh bounce
-      const laughBounce = state.laughTimer > 0 ? Math.abs(Math.sin(time * 15)) * 0.035 : 0;
-      const musicSway = musicPlaying ? Math.sin(time * 4.2) * 0.045 : Math.sin(time * 1.6) * 0.015;
-      pivot.scale.set(0.86, 0.72, 0.86);
-      pivot.position.y = laughBounce;
-      pivot.rotation.z = musicSway + (state.laughTimer > 0 ? Math.sin(time * 12) * 0.06 : 0);
-      pivot.rotation.x = state.laughTimer > 0 ? -0.07 : 0;
-      pivot.rotation.y = state.reactTimer > 0 ? -0.35 : 0; // Turn slightly toward driver when chatting!
-      if (!taxiVisible) {
-        // Inside cabin: make sure she's visible next to the driver!
-        root.visible = true;
+      // Seated pose: thighs forward on seat, calves down to floorboard, arms relaxed
+      if (model) {
+        if (bones.LeftUpLeg && downQuat.LeftThighSeat) {
+          bones.LeftUpLeg.quaternion.copy(downQuat.LeftThighSeat);
+        }
+        if (bones.RightUpLeg && downQuat.RightThighSeat) {
+          bones.RightUpLeg.quaternion.copy(downQuat.RightThighSeat);
+        }
+        if (bones.LeftLeg && downQuat.LeftCalfSeat) {
+          bones.LeftLeg.quaternion.copy(downQuat.LeftCalfSeat);
+        }
+        if (bones.RightLeg && downQuat.RightCalfSeat) {
+          bones.RightLeg.quaternion.copy(downQuat.RightCalfSeat);
+        }
+        if (bones.LeftArm && downQuat.LeftArm) {
+          _swingQuat.setFromAxisAngle(_xAxis, -0.35);
+          bones.LeftArm.quaternion.copy(downQuat.LeftArm).multiply(_swingQuat);
+        }
+        if (bones.RightArm && downQuat.RightArm) {
+          const wavePitch = state.highFiveTimer > 0 ? -1.25 : -0.35;
+          _swingQuat.setFromAxisAngle(_xAxis, wavePitch);
+          bones.RightArm.quaternion.copy(downQuat.RightArm).multiply(_swingQuat);
+        }
+        if (bones.Spine && restQuat.Spine) {
+          const sway = musicPlaying ? Math.sin(time * 4.0) * 0.045 : Math.sin(time * 1.5) * 0.012;
+          _swingQuat.setFromAxisAngle(_zAxis, sway);
+          bones.Spine.quaternion.copy(restQuat.Spine).multiply(_swingQuat);
+        }
       }
       return;
     }
 
-    // Walking / standing independently in world space (never glued to camera look)
+    // Independent partner behavior: she explores Kolkata on her own, browses the street,
+    // and chooses when to come hang out with you (never glued behind you like a servant).
     if (state.seated) {
       state.seated = false;
       const exitSpot = avoidTaxiFootprint(
-        humanX + Math.cos(humanYaw) * 1.4,
-        humanZ - Math.sin(humanYaw) * 1.4,
+        humanX + Math.cos(humanYaw) * 1.8,
+        humanZ - Math.sin(humanYaw) * 1.8,
         taxiPos,
         taxiHeading
       );
@@ -344,124 +624,172 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
       state.z = exitSpot.z;
       state.goalX = exitSpot.x;
       state.goalZ = exitSpot.z;
-      state.behavior = 'idle';
+      state.behavior = 'pause';
       state.behaviorTimer = 2.0;
     }
 
     root.visible = true;
     companionLight.intensity = isNight ? 1.8 : 0.25;
-    pivot.scale.set(1, 1, 1);
 
-    const distToPlayer = Math.hypot(humanX - state.x, humanZ - state.z);
+    const distToYou = Math.hypot(humanX - state.x, humanZ - state.z);
     state.behaviorTimer -= dt;
 
-    if (distToPlayer > 2.3) {
-      // Follow behind the player (slightly offset so she's visible when you glance back)
-      state.behavior = 'follow';
-      const behindX = humanX + Math.sin(humanYaw) * 1.85 + Math.cos(humanYaw) * 0.55;
-      const behindZ = humanZ + Math.cos(humanYaw) * 1.85 - Math.sin(humanYaw) * 0.55;
-      const safe = avoidTaxiFootprint(behindX, behindZ, taxiPos, taxiHeading);
+    if (state.reactTimer > 0 && distToYou > 2.4 && distToYou < 10) {
+      // When chatting/joking/high-fiving, she walks over to share the moment with you
+      const safe = avoidTaxiFootprint(
+        humanX + Math.cos(humanYaw) * 1.4,
+        humanZ - Math.sin(humanYaw) * 1.4,
+        taxiPos,
+        taxiHeading
+      );
       state.goalX = safe.x;
       state.goalZ = safe.z;
-    } else if (state.behavior === 'follow' && Math.hypot(state.goalX - state.x, state.goalZ - state.z) < 0.45) {
-      state.behavior = 'idle';
-      state.behaviorTimer = 2.4 + (Math.sin(time * 1.7) + 1) * 1.2;
-    } else if (state.behaviorTimer <= 0 && state.reactTimer <= 0) {
-      // Cycle naturally between playful circling, strolling nearby, admiring the taxi, or relaxed idle
-      const pick = Math.abs(Math.sin(time * 3.1 + state.x));
-      if (pick < 0.35) {
-        state.behavior = 'play';
-        state.playTimer = 2.6;
-        const playAngle = time * 2.4;
-        const rawX = humanX + Math.cos(playAngle) * 1.65;
-        const rawZ = humanZ + Math.sin(playAngle) * 1.65;
-        const safe = avoidTaxiFootprint(rawX, rawZ, taxiPos, taxiHeading);
+      state.behavior = 'withYou';
+    } else if (distToYou > 18) {
+      // If you wandered blocks away, she casually strolls toward your neighborhood
+      state.behavior = 'explore';
+      const angle = Math.atan2(state.x - humanX, state.z - humanZ);
+      const safe = avoidTaxiFootprint(
+        humanX + Math.sin(angle) * 5.0,
+        humanZ + Math.cos(angle) * 5.0,
+        taxiPos,
+        taxiHeading
+      );
+      state.goalX = safe.x;
+      state.goalZ = safe.z;
+      state.behaviorTimer = 4.0;
+    } else if (state.behaviorTimer <= 0) {
+      const pick = Math.abs(Math.sin(time * 2.7 + state.x * 0.5));
+      if (pick < 0.55) {
+        // Stroll independently along the footpath / street sights
+        state.behavior = 'explore';
+        const wanderZ = state.z + (Math.sin(time * 1.9) * 6.5);
+        const wanderX = -10.5 + Math.sin(time * 3.1) * 1.4;
+        const safe = avoidTaxiFootprint(wanderX, wanderZ, taxiPos, taxiHeading);
         state.goalX = safe.x;
         state.goalZ = safe.z;
-        state.behaviorTimer = 2.6;
-      } else if (pick < 0.62) {
-        state.behavior = 'stroll';
-        const wanderAngle = time * 1.9;
-        const rawX = humanX + Math.cos(wanderAngle) * (1.8 + pick * 1.4);
-        const rawZ = humanZ + Math.sin(wanderAngle) * (1.8 + pick * 1.4);
-        const safe = avoidTaxiFootprint(rawX, rawZ, taxiPos, taxiHeading);
-        state.goalX = safe.x;
-        state.goalZ = safe.z;
-        state.behaviorTimer = 3.0;
-      } else if (pick < 0.80 && Math.hypot(taxiPos.x - humanX, taxiPos.z - humanZ) < 10) {
-        state.behavior = 'admireTaxi';
-        const safe = avoidTaxiFootprint(taxiPos.x - 1.9, taxiPos.z - 0.6, taxiPos, taxiHeading);
-        state.goalX = safe.x;
-        state.goalZ = safe.z;
-        state.behaviorTimer = 3.5;
+        state.behaviorTimer = 4.5 + pick * 2.5;
+      } else if (pick < 0.80) {
+        // Pause to enjoy the Kolkata street, rain, or shops
+        state.behavior = 'pause';
+        state.goalX = state.x;
+        state.goalZ = state.z;
+        state.behaviorTimer = 3.2 + pick * 2.0;
       } else {
-        state.behavior = 'idle';
-        state.glanceYaw = Math.sin(time * 2.3) * 0.65;
-        state.behaviorTimer = 2.2 + pick * 1.8;
+        // Occasionally come hang out near you on her own terms
+        state.behavior = 'withYou';
+        const safe = avoidTaxiFootprint(
+          humanX + Math.cos(time) * 2.2,
+          humanZ + Math.sin(time) * 2.2,
+          taxiPos,
+          taxiHeading
+        );
+        state.goalX = safe.x;
+        state.goalZ = safe.z;
+        state.behaviorTimer = 4.0;
       }
     }
 
     const dx = state.goalX - state.x;
     const dz = state.goalZ - state.z;
-    const goalDist = Math.hypot(dx, dz);
+    const dist = Math.hypot(dx, dz);
 
     let moving = false;
     let moveSpeed = 0;
-    if (goalDist > 0.25 && (state.behavior === 'follow' || state.behavior === 'stroll' || state.behavior === 'admireTaxi' || state.behavior === 'play')) {
+    if (dist > 0.35) {
       moving = true;
-      moveSpeed = distToPlayer > 5.0 ? 9.4 : state.behavior === 'follow' ? 4.8 : state.behavior === 'play' ? 3.2 : 1.85;
-      const step = Math.min(goalDist, moveSpeed * dt);
-      state.x += (dx / goalDist) * step;
-      state.z += (dz / goalDist) * step;
-      state.walkPhase += dt * (moveSpeed > 6 ? 13 : moveSpeed > 3 ? 8.5 : 5.6);
+      moveSpeed = dist > 12 ? 4.8 : 1.75;
+      const step = Math.min(dist, moveSpeed * dt);
+      state.x += (dx / dist) * step;
+      state.z += (dz / dist) * step;
+      state.walkPhase += dt * (moveSpeed > 3 ? 8.0 : 5.4);
       const moveYaw = Math.atan2(dx, dz);
-      state.yaw += normalizeAngle(moveYaw - state.yaw) * Math.min(1, dt * 7);
+      state.yaw += normalizeAngle(moveYaw - state.yaw) * Math.min(1, dt * 6);
+    } else if (distToYou < 4.5 || state.reactTimer > 0) {
+      // Look warmly toward you when nearby or chatting
+      const toYouYaw = Math.atan2(humanX - state.x, humanZ - state.z);
+      state.yaw += normalizeAngle(toYouYaw - state.yaw) * Math.min(1, dt * 4.5);
     } else {
-      // When stopped: look at you if chatting/laughing, admire taxi, or glance naturally around the street
-      let desiredYaw = Math.atan2(humanX - state.x, humanZ - state.z);
-      if (state.reactTimer <= 0 && state.behavior === 'admireTaxi') {
-        desiredYaw = Math.atan2(taxiPos.x - state.x, taxiPos.z - state.z);
-      } else if (state.reactTimer <= 0 && state.behavior === 'idle') {
-        desiredYaw += state.glanceYaw;
-      }
-      state.yaw += normalizeAngle(desiredYaw - state.yaw) * Math.min(1, dt * 4);
+      // Look around naturally at the street
+      state.yaw += Math.sin(time * 0.6) * 0.25 * dt;
     }
 
     const groundY = getGroundY ? getGroundY(state.x, state.z) : 0;
-    const walkBob = moving ? Math.abs(Math.sin(state.walkPhase)) * (moveSpeed > 3 ? 0.048 : 0.028) : 0;
-    const laughBob = state.laughTimer > 0 ? Math.abs(Math.sin(time * 15)) * 0.052 : 0;
-    const highFiveHop = state.highFiveTimer > 0 ? Math.sin((1 - state.highFiveTimer / 1.25) * Math.PI) * 0.22 : 0;
-    const idleBreath = !moving ? Math.sin(time * 2.2) * 0.014 : 0;
+    const stride = moving ? Math.sin(state.walkPhase) : 0;
+    const walkBob = moving ? Math.abs(Math.sin(state.walkPhase)) * (moveSpeed > 3 ? 0.036 : 0.02) : 0;
+    const laughBob = state.laughTimer > 0 ? Math.abs(Math.sin(time * 14)) * 0.03 : 0;
 
-    root.position.set(state.x, groundY + walkBob + laughBob + highFiveHop + idleBreath, state.z);
+    root.position.set(state.x, groundY + walkBob + laughBob, state.z);
     root.rotation.y = state.yaw;
 
-    // Expressive human body language: walking sway, weight shift when idle, laugh tilt, high-five lean, chat lean-in
-    const walkSway = moving ? Math.sin(state.walkPhase) * (moveSpeed > 3 ? 0.055 : 0.032) : Math.sin(time * 1.1) * 0.018;
-    const walkTwist = moving ? Math.sin(state.walkPhase) * 0.06 : Math.sin(time * 0.7) * 0.03;
-    const laughTilt = state.laughTimer > 0 ? -0.09 + Math.sin(time * 13) * 0.045 : 0;
-    const highFiveLean = state.highFiveTimer > 0 ? Math.sin((1 - state.highFiveTimer / 1.25) * Math.PI) * 0.18 : 0;
-    const chatLean = state.reactTimer > 0 && state.laughTimer <= 0 ? 0.05 : 0;
-    const forwardLean = moving ? (moveSpeed > 6 ? 0.11 : 0.05) : 0;
-    pivot.rotation.set(
-      moving ? forwardLean : laughTilt + highFiveLean + chatLean,
-      state.laughTimer > 0 ? Math.sin(time * 11) * 0.08 : walkTwist,
-      walkSway
-    );
-    pivot.position.y = 0;
+    if (!model) return;
 
-    // Check landmark proximity for organic partner commentary
+    // Natural human bone animation: arm swing, leg stride, affectionate head tilt, & raised 3D high-five!
+    const highFiveActive = state.highFiveTimer > 0;
+    const waveActive = state.waveTimer > 0;
+
+    if (bones.LeftArm && downQuat.LeftArm) {
+      _swingQuat.setFromAxisAngle(_xAxis, -stride * 0.30);
+      bones.LeftArm.quaternion.copy(downQuat.LeftArm).multiply(_swingQuat);
+    }
+    if (bones.LeftForeArm && downQuat.LeftForeArm) {
+      _swingQuat.setFromAxisAngle(_xAxis, moving ? -0.22 : -0.10);
+      bones.LeftForeArm.quaternion.copy(downQuat.LeftForeArm).multiply(_swingQuat);
+    }
+    if (bones.RightArm && downQuat.RightArm) {
+      let pitch = stride * 0.30;
+      if (highFiveActive) pitch = -2.25; // Arm raised high for a real high-five!
+      else if (waveActive) pitch = -1.55 + Math.sin(time * 8.5) * 0.25;
+      _swingQuat.setFromAxisAngle(_xAxis, pitch);
+      bones.RightArm.quaternion.copy(downQuat.RightArm).multiply(_swingQuat);
+    }
+    if (bones.RightForeArm && downQuat.RightForeArm) {
+      let forePitch = moving ? -0.22 : -0.10;
+      if (highFiveActive) forePitch = -0.25;
+      else if (waveActive) forePitch = -0.45 + Math.sin(time * 9.5) * 0.35;
+      _swingQuat.setFromAxisAngle(_xAxis, forePitch);
+      bones.RightForeArm.quaternion.copy(downQuat.RightForeArm).multiply(_swingQuat);
+    }
+
+    if (bones.LeftUpLeg && restQuat.LeftUpLeg) {
+      _swingQuat.setFromAxisAngle(_xAxis, stride * 0.32);
+      bones.LeftUpLeg.quaternion.copy(restQuat.LeftUpLeg).multiply(_swingQuat);
+    }
+    if (bones.RightUpLeg && restQuat.RightUpLeg) {
+      _swingQuat.setFromAxisAngle(_xAxis, -stride * 0.32);
+      bones.RightUpLeg.quaternion.copy(restQuat.RightUpLeg).multiply(_swingQuat);
+    }
+    if (bones.LeftLeg && restQuat.LeftLeg) {
+      _swingQuat.setFromAxisAngle(_xAxis, Math.max(0, -stride) * 0.34);
+      bones.LeftLeg.quaternion.copy(restQuat.LeftLeg).multiply(_swingQuat);
+    }
+    if (bones.RightLeg && restQuat.RightLeg) {
+      _swingQuat.setFromAxisAngle(_xAxis, Math.max(0, stride) * 0.34);
+      bones.RightLeg.quaternion.copy(restQuat.RightLeg).multiply(_swingQuat);
+    }
+    if (bones.Spine && restQuat.Spine) {
+      const laughBack = state.laughTimer > 0 ? -0.09 + Math.sin(time * 12) * 0.04 : 0;
+      _swingQuat.setFromAxisAngle(_xAxis, Math.sin(time * 2.0) * 0.015 + laughBack);
+      bones.Spine.quaternion.copy(restQuat.Spine).multiply(_swingQuat);
+    }
+    if (bones.Head && restQuat.Head) {
+      // Affectionate slight head tilt toward you when standing close
+      const tilt = !moving ? 0.09 : 0;
+      _tiltQuat.setFromAxisAngle(_zAxis, tilt);
+      bones.Head.quaternion.copy(restQuat.Head).multiply(_tiltQuat);
+    }
+
+    // Landmark reactions
     if (state.z < -120 && state.z > -170 && state.x > 55) reactToEvent('landmark', 'victoria');
     if (state.z < -260 && state.z > -360 && state.x < -50) reactToEvent('landmark', 'college');
     if (state.z < -225 && state.z > -255 && Math.abs(state.x) < 35) reactToEvent('landmark', 'netaji');
     if (state.z < -495 && state.z > -545 && Math.abs(state.x) < 40) reactToEvent('landmark', 'stpaul');
     if (state.z < -600 && state.z > -660 && Math.abs(state.x) < 25) reactToEvent('landmark', 'howrah');
-    void isNight;
-    void modelRoot;
   }
 
   return {
     root,
+    greetPlayer,
     tellJoke,
     sweetTalk,
     highFive,
