@@ -557,6 +557,8 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     taxiHeading,
     musicPlaying,
     isNight,
+    waitingAtPresidency = false,
+    boardingTaxi = false,
   }) {
     if (state.laughTimer > 0) state.laughTimer = Math.max(0, state.laughTimer - dt);
     if (state.highFiveTimer > 0) state.highFiveTimer = Math.max(0, state.highFiveTimer - dt);
@@ -630,6 +632,58 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
 
     root.visible = true;
     companionLight.intensity = isNight ? 1.8 : 0.25;
+
+    if (waitingAtPresidency) {
+      if (state.seated) state.seated = false;
+      const waitX = -85.0;
+      const waitZ = -282.0;
+      if (boardingTaxi) {
+        const doorX = taxiPos.x - Math.cos(taxiHeading) * 1.25;
+        const doorZ = taxiPos.z + Math.sin(taxiHeading) * 1.25;
+        state.goalX = doorX;
+        state.goalZ = doorZ;
+        const dxB = state.goalX - state.x;
+        const dzB = state.goalZ - state.z;
+        const dB = Math.hypot(dxB, dzB);
+        if (dB > 0.35) {
+          const step = Math.min(dB, 2.4 * dt);
+          state.x += (dxB / dB) * step;
+          state.z += (dzB / dB) * step;
+          state.walkPhase += dt * 6.5;
+          state.yaw = Math.atan2(dxB, dzB);
+        }
+      } else {
+        state.x = waitX;
+        state.z = waitZ;
+        state.goalX = waitX;
+        state.goalZ = waitZ;
+        state.yaw = Math.PI / 2;
+        if (Math.hypot(taxiPos.x - waitX, taxiPos.z - waitZ) < 35) {
+          state.waveTimer = 0.5;
+        }
+      }
+      const groundY = 0.14;
+      const moving = boardingTaxi && Math.hypot(state.goalX - state.x, state.goalZ - state.z) > 0.35;
+      const stride = moving ? Math.sin(state.walkPhase) : 0;
+      root.position.set(state.x, groundY + (moving ? Math.abs(stride) * 0.025 : 0), state.z);
+      root.rotation.y = state.yaw;
+      if (model) {
+        if (bones.RightArm && downQuat.RightArm) {
+          const pitch = state.waveTimer > 0 && !moving ? -1.55 + Math.sin(time * 8.5) * 0.25 : stride * 0.3;
+          _swingQuat.setFromAxisAngle(_xAxis, pitch);
+          bones.RightArm.quaternion.copy(downQuat.RightArm).multiply(_swingQuat);
+        }
+        if (bones.LeftUpLeg && restQuat.LeftUpLeg) {
+          _swingQuat.setFromAxisAngle(_xAxis, stride * 0.32);
+          bones.LeftUpLeg.quaternion.copy(restQuat.LeftUpLeg).multiply(_swingQuat);
+        }
+        if (bones.RightUpLeg && restQuat.RightUpLeg) {
+          _swingQuat.setFromAxisAngle(_xAxis, -stride * 0.32);
+          bones.RightUpLeg.quaternion.copy(restQuat.RightUpLeg).multiply(_swingQuat);
+        }
+      }
+      return;
+    }
 
     const distToYou = Math.hypot(humanX - state.x, humanZ - state.z);
     state.behaviorTimer -= dt;

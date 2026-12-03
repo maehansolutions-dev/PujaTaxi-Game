@@ -84,11 +84,12 @@ function solveTwoBoneArm(upperBone, foreBone, handBone, targetWorldPos, sideSign
   );
 }
 
-export function createPlayerAvatar(scene) {
+export function createPlayerAvatar(scene, { deferMs = 1800 } = {}) {
   const root = new THREE.Group();
   scene.add(root);
 
   let model = null;
+  let loadStarted = false;
   const bones = {};
   const restQuat = {};
   const downQuat = {};
@@ -102,11 +103,15 @@ export function createPlayerAvatar(scene) {
     waveTimer: 0,
   };
 
-  const loader = new FBXLoader();
-  loader.load(
-    SUIT_FBX_URL,
-    (fbx) => {
-      fbx.updateMatrixWorld(true);
+  function startLoad() {
+    if (loadStarted) return;
+    loadStarted = true;
+    const loader = new FBXLoader();
+    loader.load(
+      SUIT_FBX_URL,
+      (fbx) => {
+        fbx.animations = [];
+        fbx.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(fbx);
       const size = new THREE.Vector3();
       box.getSize(size);
@@ -124,7 +129,7 @@ export function createPlayerAvatar(scene) {
       fbx.traverse((obj) => {
         if (!obj.isMesh) return;
         obj.castShadow = false;
-        obj.receiveShadow = true;
+        obj.receiveShadow = false;
         obj.frustumCulled = false;
       });
 
@@ -207,12 +212,17 @@ export function createPlayerAvatar(scene) {
     undefined,
     () => {}
   );
+  }
+
+  if (deferMs > 0) setTimeout(startLoad, deferMs);
+  else startLoad();
 
   function waveBack() {
     state.waveTimer = 2.4;
   }
 
   function update({ dt, time, visible, seated, x, y, z, yaw, moving, running, firstPerson, steer = 0, taxiPos = null, taxiHeading = 0 }) {
+    if (!loadStarted && (seated || !firstPerson)) startLoad();
     root.visible = Boolean(visible);
     if (!root.visible || !model) return;
 

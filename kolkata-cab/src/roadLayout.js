@@ -50,6 +50,52 @@ export const HOWRAH_BRIDGE_END_Z = -905;
 export const HOWRAH_BRIDGE_Z = (HOWRAH_BRIDGE_START_Z + HOWRAH_BRIDGE_END_Z) / 2;
 export const HOWRAH_BRIDGE_DECK_Y = 4.6;
 
+export const AIRPORT_MIN_X = -130;
+export const AIRPORT_MAX_X = -12.5;
+export const AIRPORT_MIN_Z = 2;
+export const AIRPORT_MAX_Z = 74;
+export const AIRPORT_ARRIVALS_Y = 4.2;
+export const AIRPORT_ENTRANCE_X = -18.2;
+export const AIRPORT_ENTRANCE_Z = 21.0;
+
+export function getFlyoverElevationY(z) {
+  if (z <= -20 || z >= 66) return 0;
+  if (z >= 2 && z <= 40) return AIRPORT_ARRIVALS_Y;
+  if (z < 2) {
+    const u = (2 - z) / 22;
+    const smooth = u * u * (3 - 2 * u);
+    return AIRPORT_ARRIVALS_Y * (1 - smooth);
+  }
+  const u = (z - 40) / 26;
+  const smooth = u * u * (3 - 2 * u);
+  return AIRPORT_ARRIVALS_Y * (1 - smooth);
+}
+
+export function getFlyoverCenterX(z) {
+  if (z <= -48) return -3.4;
+  if (z <= -34) {
+    const u = (-34 - z) / 14;
+    const smooth = u * u * (3 - 2 * u);
+    return -7.8 + (-3.4 - -7.8) * smooth;
+  }
+  if (z <= -20) {
+    const u = (-20 - z) / 14;
+    return -8.2 + (-7.8 - -8.2) * u;
+  }
+  if (z < 2) {
+    const u = (2 - z) / 22;
+    const smooth = u * u * (3 - 2 * u);
+    return -14.5 + (-8.2 - -14.5) * smooth;
+  }
+  if (z <= 40) return -14.5;
+  if (z < 66) {
+    const u = (z - 40) / 26;
+    const smooth = u * u * (3 - 2 * u);
+    return -14.5 + (-5.8 - -14.5) * smooth;
+  }
+  return -5.8;
+}
+
 export function isOverGangaRiver(z) {
   return z <= GANGA_SOUTH_BANK_Z && z >= GANGA_NORTH_BANK_Z;
 }

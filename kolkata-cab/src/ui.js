@@ -28,7 +28,7 @@ import {
   roadCenterX,
 } from './roadLayout.js';
 
-const money = (value) => Number(value || 0).toFixed(2);
+const money = (value) => String(Math.round(Number(value || 0)));
 
 export function createHud(config, onCredit = () => {}) {
   const el = (id) => document.getElementById(id);
@@ -365,8 +365,8 @@ export function createHud(config, onCredit = () => {}) {
   }
 
   function update(snapshot, playerX, playerZ, heading = 0) {
-    if (wallet) wallet.textContent = money(snapshot.wallet);
-    if (walletNote) walletNote.textContent = snapshot.trip ? 'FARE ADDED AT DROP-OFF' : 'FARES CREDITED ON DROP-OFF';
+    if (wallet) wallet.textContent = `${money(snapshot.wallet)} MC`;
+    if (walletNote) walletNote.textContent = snapshot.trip ? 'FARE ADDED AT DROP-OFF (50–100 MC)' : '+1 MC / 40s · FARES & VENDORS';
     if (previousWallet !== null && snapshot.wallet > previousWallet) {
       walletCard?.classList.remove('is-credit');
       void walletCard?.offsetWidth;
@@ -387,7 +387,7 @@ export function createHud(config, onCredit = () => {}) {
       if (quote) quote.textContent = snapshot.trip ? 'Trip in progress. Stop near the destination marker to complete the fare.' : `“${snapshot.passenger.quote}”`;
       if (kicker) kicker.textContent = snapshot.trip ? 'FARE IN PROGRESS · DESTINATION' : 'FARE REQUEST · KOLKATA';
     }
-    if (fare) fare.textContent = money(snapshot.trip?.fare || 0);
+    if (fare) fare.textContent = `${money(snapshot.trip?.fare || 0)} MC`;
     if (fareLabel) fareLabel.textContent = snapshot.trip ? 'FARE DUE ON DROP-OFF' : 'CALCUTTA TAXI FARE METER';
     fareCard?.classList.toggle('is-active', Boolean(snapshot.trip));
     drawMap(playerX, playerZ, snapshot, heading);

@@ -100,11 +100,13 @@ export function createDancingDadu(scene, { x = -10.5, z = -6.5, y = 0.14 } = {})
     greeted: false,
   };
 
-  const loader = new FBXLoader();
-  loader.load(
-    DADU_FBX_URL,
-    (fbx) => {
-      fbx.updateMatrixWorld(true);
+  setTimeout(() => {
+    const loader = new FBXLoader();
+    loader.load(
+      DADU_FBX_URL,
+      (fbx) => {
+        fbx.animations = [];
+        fbx.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(fbx);
       const size = new THREE.Vector3();
       box.getSize(size);
@@ -260,6 +262,7 @@ export function createDancingDadu(scene, { x = -10.5, z = -6.5, y = 0.14 } = {})
     undefined,
     () => {}
   );
+  }, 700);
 
   function update(dt, time, playerX, playerZ, isNight, onGreet) {
     const dist = Math.hypot(playerX - state.x, playerZ - state.z);

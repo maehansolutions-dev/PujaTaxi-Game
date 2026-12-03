@@ -27,7 +27,10 @@ import { createNetajiMonument } from './src/netajiMonument.js';
 import { createEdenGardensLandmark } from './src/edenGardens.js';
 import { createStPaulsCathedralLandmark } from './src/stPaulsCathedral.js';
 import { createHowrahBridgeLandmark } from './src/howrahBridge.js';
+import { createKolkataAirport, getAirportPedestrianY } from './src/airport.js';
 import {
+  AIRPORT_ENTRANCE_X,
+  AIRPORT_ENTRANCE_Z,
   COLLEGE_CURVE_START_Z,
   COLLEGE_MERGE_Z,
   COLLEGE_STREET_X,
@@ -39,6 +42,8 @@ import {
   VICTORIA_TURN_Z,
   collegeStreetCenterX,
   getBridgeElevationY,
+  getFlyoverCenterX,
+  getFlyoverElevationY,
   roadCenterX,
 } from './src/roadLayout.js';
 import { createPassengerSystem } from './src/passengers.js';
@@ -50,7 +55,7 @@ import { createTrafficSystem } from './src/traffic.js';
 
 const canvas = document.querySelector('#game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, preserveDrawingBuffer: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(HORIZON_COLOUR, 1);
 renderer.shadowMap.enabled = true;
@@ -75,8 +80,33 @@ const stPaulsCathedral = createStPaulsCathedralLandmark(scene);
 stPaulsCathedral.setNightMode(road.getTimeOfDay() === 'night');
 const howrahBridge = createHowrahBridgeLandmark(scene);
 howrahBridge.setNightMode(road.getTimeOfDay() === 'night');
+
+const AIRPORT_TAXI_BAYS = [
+  { x: -26.5, z: 50.0, heading: -Math.PI / 2, label: 'Taxi #1 (Bay 1)' },
+  { x: -26.5, z: 55.5, heading: -Math.PI / 2, label: 'Taxi #2 (Bay 2)' },
+  { x: -26.5, z: 61.0, heading: -Math.PI / 2, label: 'Taxi #3 (Bay 3)' },
+  { x: -26.5, z: 66.0, heading: -Math.PI / 2, label: 'Taxi #4 (Bay 4)' },
+  { x: -19.5, z: 51.5, heading: -Math.PI / 2, label: 'Taxi #5 (Bay 5)' },
+  { x: -19.5, z: 57.5, heading: -Math.PI / 2, label: 'Taxi #6 (Bay 6)' },
+  { x: -19.5, z: 63.5, heading: -Math.PI / 2, label: 'Taxi #7 (Bay 7)' },
+];
+
+const airport = createKolkataAirport(scene, { taxiBays: AIRPORT_TAXI_BAYS });
+airport.setNightMode(road.getTimeOfDay() === 'night');
+
 const taxi = createTaxi();
+taxi.position.set(AIRPORT_TAXI_BAYS[0].x, 0, AIRPORT_TAXI_BAYS[0].z);
+taxi.rotation.y = AIRPORT_TAXI_BAYS[0].heading;
 scene.add(taxi);
+
+const extraAirportTaxis = AIRPORT_TAXI_BAYS.slice(1).map((bay) => {
+  const extra = createTaxi();
+  extra.position.set(bay.x, 0, bay.z);
+  extra.rotation.y = bay.heading;
+  setTaxiHeadlights(extra, true);
+  scene.add(extra);
+  return extra;
+});
 
 const cabinInterior = createCabinInterior();
 taxi.add(cabinInterior.group);
@@ -130,7 +160,7 @@ const tailLightPool = new THREE.PointLight(0xff2a1e, 1.35, 7, 2.0);
 tailLightPool.position.set(0, 0.45, 2.85);
 taxi.add(tailLightPool);
 
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 560);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 430);
 scene.add(camera);
 
 const composer = new EffectComposer(renderer);
@@ -192,7 +222,7 @@ const state = {
   speed: 0,
   distance: 0,
   steer: 0,
-  heading: 0,
+  heading: AIRPORT_TAXI_BAYS[0].heading,
   lookYaw: 0,
   lookPitch: 0,
   orbitYaw: Math.PI * 0.78,
@@ -205,12 +235,16 @@ const state = {
   wheelPointer: null,
   wheelAngleOrigin: 0,
   wheelValueOrigin: 0,
-  lateral: -3.2,
-  z: 0,
+  lateral: AIRPORT_TAXI_BAYS[0].x,
+  z: AIRPORT_TAXI_BAYS[0].z,
   mode: 'human', // 'human' | 'boarding' | 'exiting' | 'taxi'
-  humanX: -5.3,
-  humanZ: 0.2,
-  humanYaw: -0.35,
+  hasBoardedAirportTaxi: false,
+  partnerBoarded: false,
+  chosenTaxiLabel: AIRPORT_TAXI_BAYS[0].label,
+  humanX: AIRPORT_ENTRANCE_X,
+  humanY: 4.2,
+  humanZ: AIRPORT_ENTRANCE_Z,
+  humanYaw: -Math.PI / 2,
   humanPitch: 0,
   humanMoving: false,
   humanRunning: false,
@@ -235,6 +269,8 @@ const state = {
   autoWaypointIndex: 0,
   autoPhase: 'route',
   autoTimer: 0,
+  passiveCoinTimer: 0,
+  vendorCooldown: 0,
 };
 const keys = new Set();
 const $ = (id) => document.getElementById(id);
@@ -261,6 +297,12 @@ const controls = {
   jokeButton: $('jokeButton'),
   sweetButton: $('sweetButton'),
   highFiveButton: $('highFiveButton'),
+  vendorButton: $('vendorButton'),
+  vendorModal: $('vendorModal'),
+  closeVendorModal: $('closeVendorModal'),
+  vendorBalance: $('vendorBalance'),
+  vendorInteractBtn: $('vendorInteractBtn'),
+  vendorMenuGrid: $('vendorMenuGrid'),
   joystick: $('touchJoystick'),
   joystickKnob: $('joystickKnob'),
   wheel: $('steeringWheel'),
@@ -286,8 +328,8 @@ function showToast(title, message) {
 const COIN_BADGE = '<svg class="coin-icon coin-icon-sm" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#eab01e" stroke="#7a4d02" stroke-width="2"/><polygon points="32,10 37.5,16 32,22 26.5,16" fill="#fff2aa" stroke="#7a4d02" stroke-width="1.4"/><path d="M16 46V21L32 36L48 21V46" fill="none" stroke="#6e4402" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 46V21L32 36L48 21V46" fill="none" stroke="#ffe47a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const passengers = createPassengerSystem(scene, CONFIG, (event, data) => {
-  if (event === 'pickup') showToast('PASSENGER ON BOARD', `Destination: ${data.destination}`);
-  if (event === 'dropoff') showToast('FARE COMPLETED', `${COIN_BADGE}${data.fare.toFixed(2)} added to driver cash`);
+  if (event === 'pickup') showToast('PASSENGER ON BOARD', `Destination: ${data.destination} · ${data.fare} Mahen Coins`);
+  if (event === 'dropoff') showToast('FARE COMPLETED', `${COIN_BADGE}${data.fare} Mahen Coins added to wallet`);
 });
 
 function showCompanionBubble({ speaker, text }) {
@@ -333,9 +375,26 @@ function inputSteer() {
   return Math.abs(keyboard) > 0 ? keyboard : state.wheelInput;
 }
 
+function getVehicleElevationY(x, z) {
+  if (z >= -48 && z <= 66 && Math.abs(x - getFlyoverCenterX(z)) <= 3.2) {
+    return getFlyoverElevationY(z);
+  }
+  return getBridgeElevationY(z);
+}
+
 function buildTourRoute() {
   const route = [
-    // Leg 1: Starting point -> Victoria Memorial
+    // Leg 1: Exit Taxi Parking -> Climb South Ramp onto Bridge -> Curve Right -> Go straight a little -> Join Main Road -> Victoria Memorial
+    { x: -16.5, z: 65.5, maxSpeed: 26, indicator: null },
+    { x: -6.2, z: 64.5, maxSpeed: 30, indicator: 'left' },
+    { x: getFlyoverCenterX(54), z: 54, maxSpeed: 38, indicator: null },
+    { x: getFlyoverCenterX(40), z: 40, maxSpeed: 44, indicator: null },
+    { x: getFlyoverCenterX(21), z: 21, maxSpeed: 48, indicator: null },
+    { x: getFlyoverCenterX(2), z: 2, maxSpeed: 44, indicator: null },
+    { x: getFlyoverCenterX(-10), z: -10, maxSpeed: 40, indicator: 'right' },
+    { x: getFlyoverCenterX(-20), z: -20, maxSpeed: 42, indicator: null },
+    { x: getFlyoverCenterX(-34), z: -34, maxSpeed: 48, indicator: 'right' },
+    { x: getFlyoverCenterX(-48), z: -48, maxSpeed: 64, indicator: null },
     { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
     { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
     { x: -1.0, z: VICTORIA_TURN_Z + 1.8, maxSpeed: 38, indicator: 'right' },
@@ -358,10 +417,12 @@ function buildTourRoute() {
     { x: COLLEGE_STREET_X, z: VICTORIA_TURN_Z - 9, maxSpeed: 54, indicator: null },
   ];
 
-  // Leg 3: Explore all of College Street straight section (-100 to -310)
-  for (let z = -110; z >= COLLEGE_CURVE_START_Z; z -= 25) {
+  // Leg 3: Explore College Street straight section (-100 to -310), stopping at Presidency University (-282) for partner pickup
+  for (let z = -110; z >= -260; z -= 25) {
     route.push({ x: COLLEGE_STREET_X, z, maxSpeed: 84, indicator: null });
   }
+  route.push({ x: COLLEGE_STREET_X - 2.6, z: -282, maxSpeed: 0, indicator: 'left', action: 'presidencyPickup' });
+  route.push({ x: COLLEGE_STREET_X, z: -310, maxSpeed: 76, indicator: null });
 
   // Leg 4: Follow College Street curve smoothly into the main road's left lane beside the sidewalk (-328 to -420)
   for (let z = COLLEGE_CURVE_START_Z - 18; z >= COLLEGE_MERGE_Z; z -= 18) {
@@ -405,7 +466,7 @@ function normalizeAngle(angle) {
   return a;
 }
 
-function setAutoDrive(enabled) {
+function setAutoDrive(enabled, { fromStart = false } = {}) {
   state.autoDrive = Boolean(enabled);
   if (state.autoDrive) {
     state.paused = false;
@@ -413,16 +474,18 @@ function setAutoDrive(enabled) {
     state.autoTimer = 0;
     if (controls.pause) controls.pause.querySelector('span').textContent = 'PAUSE';
     let bestIdx = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < TOUR_ROUTE.length; i++) {
-      const wp = TOUR_ROUTE[i];
-      const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
+    if (!fromStart) {
+      let bestDist = Infinity;
+      for (let i = 0; i < TOUR_ROUTE.length; i++) {
+        const wp = TOUR_ROUTE[i];
+        const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
       }
+      if (bestIdx < TOUR_ROUTE.length - 1 && bestDist < 5) bestIdx++;
     }
-    if (bestIdx < TOUR_ROUTE.length - 1 && bestDist < 5) bestIdx++;
     state.autoWaypointIndex = bestIdx;
     state.indicator = TOUR_ROUTE[bestIdx]?.indicator ?? null;
     setTaxiIndicators(taxi, state.indicator);
@@ -441,6 +504,21 @@ function setAutoDrive(enabled) {
 }
 
 function computeAutoDriveControl(dt) {
+  if (state.autoPhase === 'presidencyPickup') {
+    state.autoTimer += dt;
+    if (state.autoTimer >= 2.8) {
+      state.partnerBoarded = true;
+      state.frontLeftDoorOpen = false;
+      setTaxiDoors(taxi, { frontLeftOpen: false });
+      state.autoPhase = 'route';
+      state.autoTimer = 0;
+      state.autoWaypointIndex++;
+      if (state.partnerBoarded) companion.reactToEvent('board');
+      showToast('PARTNER BOARDED AT PRESIDENCY', 'Continuing College Street → Netaji → Howrah Bridge');
+    }
+    return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
+  }
+
   if (state.autoPhase === 'victoriaPause') {
     state.autoTimer += dt;
     if (state.autoTimer >= 0.9) {
@@ -474,6 +552,18 @@ function computeAutoDriveControl(dt) {
   while (state.autoWaypointIndex < TOUR_ROUTE.length - 1) {
     const wp = TOUR_ROUTE[state.autoWaypointIndex];
     const d = Math.hypot(wp.x - state.lateral, wp.z - state.z);
+    if (wp.action === 'presidencyPickup') {
+      if (d < 3.5) {
+        state.speed = 0;
+        state.autoPhase = 'presidencyPickup';
+        state.autoTimer = 0;
+        state.frontLeftDoorOpen = true;
+        setTaxiDoors(taxi, { frontLeftOpen: true });
+        showToast('PRESIDENCY UNIVERSITY', 'Stopping in front of Presidency to pick up your partner!');
+        return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
+      }
+      break;
+    }
     if (wp.action === 'victoriaReverse') {
       if (d < 3.2) {
         state.speed = 0;
@@ -502,9 +592,9 @@ function computeAutoDriveControl(dt) {
   const steerInput = THREE.MathUtils.clamp(-headingError * 1.55, -1, 1);
 
   let desiredSpeed = targetWp.maxSpeed;
-  if (targetWp.action === 'victoriaReverse') {
+  if (targetWp.action === 'victoriaReverse' || targetWp.action === 'presidencyPickup') {
     const dAction = Math.hypot(targetWp.x - state.lateral, targetWp.z - state.z);
-    if (dAction < 22) desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (dAction - 1.2) * 3.5));
+    if (dAction < 24) desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (dAction - 1.2) * 3.4));
   } else if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 || distToFinal < 24) {
     desiredSpeed = Math.min(desiredSpeed || 82, Math.max(0, (distToFinal - 1.5) * 3.4));
   } else if (Math.abs(headingError) > 0.35) {
@@ -550,14 +640,48 @@ const _humanTmp = new THREE.Vector3();
 const _boardDoorPos = new THREE.Vector3();
 const _boardSeatPos = new THREE.Vector3();
 
+function getTaxiDoorWorldPosFor(x, z, heading, out = _boardDoorPos) {
+  const sinH = Math.sin(heading);
+  const cosH = Math.cos(heading);
+  const lx = -1.25;
+  const lz = -0.45;
+  return out.set(
+    x + lx * cosH + lz * sinH,
+    getBridgeElevationY(z),
+    z - lx * sinH + lz * cosH
+  );
+}
+
+function getNearestBoardableTaxi() {
+  if (!state.hasBoardedAirportTaxi) {
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < AIRPORT_TAXI_BAYS.length; i++) {
+      const bay = AIRPORT_TAXI_BAYS[i];
+      const door = getTaxiDoorWorldPosFor(bay.x, bay.z, bay.heading, _humanTmp);
+      const dist = Math.hypot(state.humanX - door.x, state.humanZ - door.z);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { index: i, x: bay.x, z: bay.z, heading: bay.heading, label: bay.label, dist };
+      }
+    }
+    return best;
+  }
+  const door = getTaxiDoorWorldPos(_boardDoorPos);
+  const dist = Math.hypot(state.humanX - door.x, state.humanZ - door.z);
+  return { index: -1, x: state.lateral, z: state.z, heading: state.heading, label: state.chosenTaxiLabel, dist };
+}
+
 function syncPlayerModeUI() {
   const isHumanLike = state.mode !== 'taxi';
   document.body.classList.toggle('mode-human', isHumanLike);
   if (controls.boardPrompt) {
     if (state.mode === 'human') {
-      const doorWorld = getTaxiDoorWorldPos(_boardDoorPos);
-      const dist = Math.hypot(state.humanX - doorWorld.x, state.humanZ - doorWorld.z);
-      const showPrompt = dist <= 4.8;
+      const nearest = getNearestBoardableTaxi();
+      const showPrompt = Boolean(nearest && nearest.dist <= 4.8);
+      if (showPrompt) {
+        controls.boardPrompt.innerHTML = `Press <kbd>Ctrl</kbd>+<kbd>B</kbd> to board <b>${nearest.label}</b>`;
+      }
       controls.boardPrompt.hidden = !showPrompt;
       document.querySelector('.companion-actions')?.classList.toggle('shifted', showPrompt);
     } else {
@@ -574,18 +698,16 @@ function syncPlayerModeUI() {
 }
 
 function getTaxiDoorWorldPos(out = _boardDoorPos) {
-  const sinH = Math.sin(state.heading);
-  const cosH = Math.cos(state.heading);
-  const lx = -1.25;
-  const lz = -0.45;
-  return out.set(
-    state.lateral + lx * cosH + lz * sinH,
-    getBridgeElevationY(state.z),
-    state.z - lx * sinH + lz * cosH
-  );
+  return getTaxiDoorWorldPosFor(state.lateral, state.z, state.heading, out);
 }
 
 function getHumanGroundY(x, z) {
+  const airportY = getAirportPedestrianY(x, z, state.humanY ?? 0);
+  if (airportY > 0) {
+    state.humanY = airportY;
+    return airportY;
+  }
+  state.humanY = 0;
   const bridgeY = getBridgeElevationY(z);
   const distFromCenter = Math.abs(x - roadCenterX(z));
   const onMainFootpath = bridgeY < 0.05 && distFromCenter >= 9.0 && distFromCenter <= 12.6;
@@ -595,11 +717,26 @@ function getHumanGroundY(x, z) {
 function handleBoardOrExit() {
   if (state.mode === 'boarding' || state.mode === 'exiting') return;
   if (state.mode === 'human') {
-    const doorWorld = getTaxiDoorWorldPos(_boardDoorPos);
-    const dist = Math.hypot(state.humanX - doorWorld.x, state.humanZ - doorWorld.z);
-    if (dist > 4.8) {
-      showToast('WALK CLOSER TO TAXI', 'Stand near the yellow Ambassador taxi and press Ctrl+B');
+    const nearest = getNearestBoardableTaxi();
+    if (!nearest || nearest.dist > 4.8) {
+      showToast('WALK TO TAXI PARKING', 'Follow the ramp on the right of the terminal & press Ctrl+B near any taxi');
       return;
+    }
+    if (!state.hasBoardedAirportTaxi) {
+      if (nearest.index > 0) {
+        const extra = extraAirportTaxis[nearest.index - 1];
+        const bay0 = AIRPORT_TAXI_BAYS[0];
+        extra.position.set(bay0.x, 0, bay0.z);
+        extra.rotation.y = bay0.heading;
+      }
+      state.lateral = nearest.x;
+      state.z = nearest.z;
+      state.heading = nearest.heading;
+      taxi.position.set(state.lateral, 0, state.z);
+      taxi.rotation.y = state.heading;
+      state.chosenTaxiLabel = nearest.label;
+      state.hasBoardedAirportTaxi = true;
+      state.pendingAirportAutoTour = true;
     }
     state.mode = 'boarding';
     state.boardTimer = 0;
@@ -609,7 +746,7 @@ function handleBoardOrExit() {
     state.frontLeftDoorOpen = true;
     setTaxiDoors(taxi, { frontLeftOpen: true });
     syncPlayerModeUI();
-    showToast('BOARDING TAXI', 'Opening door...');
+    showToast(`BOARDING ${state.chosenTaxiLabel.toUpperCase()}`, 'Opening door...');
   } else if (state.mode === 'taxi') {
     if (state.autoDrive) setAutoDrive(false);
     if (Math.abs(state.speed) > 6) {
@@ -660,24 +797,29 @@ function updateHuman(dt) {
     state.walkBobPhase = 0;
   }
 
-  // Keep player outside the parked taxi's body footprint
-  const dx = state.humanX - state.lateral;
-  const dz = state.humanZ - state.z;
-  const sinH = Math.sin(state.heading);
-  const cosH = Math.cos(state.heading);
-  const lx = dx * cosH - dz * sinH;
-  const lz = dx * sinH + dz * cosH;
-  const halfCarW = 1.18;
-  const halfCarL = 2.45;
-  if (Math.abs(lx) < halfCarW && Math.abs(lz) < halfCarL) {
-    const pushX = halfCarW - Math.abs(lx);
-    const pushZ = halfCarL - Math.abs(lz);
-    let clx = lx;
-    let clz = lz;
-    if (pushX < pushZ) clx = (lx >= 0 ? 1 : -1) * halfCarW;
-    else clz = (lz >= 0 ? 1 : -1) * halfCarL;
-    state.humanX = state.lateral + clx * cosH + clz * sinH;
-    state.humanZ = state.z - clx * sinH + clz * cosH;
+  // Keep player outside parked taxi footprints
+  const parkedBodies = state.hasBoardedAirportTaxi
+    ? [{ x: state.lateral, z: state.z, heading: state.heading }]
+    : AIRPORT_TAXI_BAYS;
+  for (const car of parkedBodies) {
+    const dx = state.humanX - car.x;
+    const dz = state.humanZ - car.z;
+    const sinH = Math.sin(car.heading);
+    const cosH = Math.cos(car.heading);
+    const lx = dx * cosH - dz * sinH;
+    const lz = dx * sinH + dz * cosH;
+    const halfCarW = 1.18;
+    const halfCarL = 2.45;
+    if (Math.abs(lx) < halfCarW && Math.abs(lz) < halfCarL) {
+      const pushX = halfCarW - Math.abs(lx);
+      const pushZ = halfCarL - Math.abs(lz);
+      let clx = lx;
+      let clz = lz;
+      if (pushX < pushZ) clx = (lx >= 0 ? 1 : -1) * halfCarW;
+      else clz = (lz >= 0 ? 1 : -1) * halfCarL;
+      state.humanX = car.x + clx * cosH + clz * sinH;
+      state.humanZ = car.z - clx * sinH + clz * cosH;
+    }
   }
 
   // Keep within reasonable street corridor bounds if not on side roads
@@ -685,6 +827,25 @@ function updateHuman(dt) {
 }
 
 function update(dt) {
+  // Passive Income: +1 Mahen Coin every 40 seconds
+  state.passiveCoinTimer += dt;
+  if (state.passiveCoinTimer >= 40) {
+    state.passiveCoinTimer -= 40;
+    passengers.addCoins(1);
+    showToast('+1 MAHEN COIN', `${COIN_BADGE}1 Mahen Coin passive income (every 40s)`);
+  }
+  if (state.vendorCooldown > 0) {
+    state.vendorCooldown = Math.max(0, state.vendorCooldown - dt);
+    if (controls.vendorInteractBtn) {
+      controls.vendorInteractBtn.disabled = state.vendorCooldown > 0;
+      controls.vendorInteractBtn.textContent = state.vendorCooldown > 0
+        ? `⏳ NEXT INTERACTION (${Math.ceil(state.vendorCooldown)}s)`
+        : '🤝 HELP VENDOR (+30–50 MC)';
+    }
+  }
+
+  airport.update(dt);
+
   if (state.mode === 'human') {
     updateHuman(dt);
   } else if (state.mode === 'boarding') {
@@ -699,8 +860,14 @@ function update(dt) {
       syncPlayerModeUI();
       ensureMusicPlaying();
       syncMusicButton();
-      companion.reactToEvent('board');
-      showToast('TAXI CONTROLS ACTIVE', 'Drive with WASD / Pedals · V Camera · G Auto Tour · Ctrl+B Exit');
+      if (state.partnerBoarded) companion.reactToEvent('board');
+      if (state.pendingAirportAutoTour) {
+        state.pendingAirportAutoTour = false;
+        setAutoDrive(true, { fromStart: true });
+        showToast(`${state.chosenTaxiLabel.toUpperCase()} · AUTO-TOUR ON`, 'Departing Airport → Victoria → College St → Howrah');
+      } else {
+        showToast('TAXI CONTROLS ACTIVE', 'Drive with WASD / Pedals · V Camera · G Auto Tour · Ctrl+B Exit');
+      }
     }
   } else if (state.mode === 'exiting') {
     state.boardTimer += dt;
@@ -793,8 +960,8 @@ function update(dt) {
   state.distance += Math.abs(moveStep);
 
   const motionScale = Math.min(1, Math.abs(state.speed) / 25);
-  const bridgeY = getBridgeElevationY(state.z);
-  const bridgePitch = Math.atan((getBridgeElevationY(state.z - 1) - getBridgeElevationY(state.z + 1)) * 0.5);
+  const bridgeY = getVehicleElevationY(state.lateral, state.z);
+  const bridgePitch = Math.atan((getVehicleElevationY(state.lateral, state.z - 1) - getVehicleElevationY(state.lateral, state.z + 1)) * 0.5);
   taxi.position.set(
     state.lateral,
     bridgeY + Math.sin(performance.now() * 0.006) * Math.min(0.015, Math.abs(state.speed) * 0.00012),
@@ -834,7 +1001,7 @@ function update(dt) {
   companion.update({
     dt,
     time: performance.now() * 0.001,
-    mode: state.mode,
+    mode: state.partnerBoarded ? state.mode : 'human',
     humanX: state.humanX,
     humanZ: state.humanZ,
     humanYaw: state.humanYaw,
@@ -844,6 +1011,8 @@ function update(dt) {
     taxiVisible: taxi.userData.body.visible,
     musicPlaying: state.musicEnabled && state.mode === 'taxi' && !taxiRadio.paused,
     isNight,
+    waitingAtPresidency: !state.partnerBoarded,
+    boardingTaxi: state.autoPhase === 'presidencyPickup',
   });
   dancingDadu.update(dt, performance.now() * 0.001, focusX, focusZ, isNight, () => {
     const greeting = 'Nomoskar, Kemon achhen dada';
@@ -1154,6 +1323,127 @@ controls.closeBigMap?.addEventListener('click', () => toggleBigMap(false));
 controls.bigMapModal?.addEventListener('click', (event) => {
   if (event.target === controls.bigMapModal) toggleBigMap(false);
 });
+
+const VENDOR_MENU = [
+  {
+    category: 'Street Food',
+    items: [
+      { name: 'Samosa', price: 20 },
+      { name: 'Jalebi', price: 20 },
+      { name: 'Roasted Peanuts', price: 15 },
+      { name: 'Phuchka', price: 20 },
+      { name: 'Cotton Candy', price: 10 },
+    ],
+  },
+  {
+    category: 'Snacks & Fast Food',
+    items: [
+      { name: 'Veg Momo', price: 40 },
+      { name: 'Chicken Momo', price: 60 },
+      { name: 'Fish Fry (per piece)', price: 30 },
+    ],
+  },
+  {
+    category: 'Sweets & Beverages',
+    items: [
+      { name: 'Rasgolla (2 pieces)', price: 20 },
+      { name: 'Mishti Doi', price: 20 },
+      { name: 'Special Sweets (Pantua / Nolen Gurer)', price: 40 },
+      { name: 'Coffee (per cup)', price: 10 },
+    ],
+  },
+  {
+    category: 'Main Meals',
+    items: [
+      { name: 'Chicken Biryani', price: 120 },
+      { name: 'Mutton Biryani', price: 200 },
+      { name: 'Dab Chingri', price: 200 },
+      { name: 'Bengali Thali', price: 175, label: '150 - 200 MC' },
+    ],
+  },
+  {
+    category: 'Transport',
+    items: [
+      { name: 'Auto Rickshaw Fare', price: 10 },
+      { name: 'Taxi Fare', price: 75, label: '50 - 100 MC' },
+      { name: 'Boat Ride', price: 40 },
+    ],
+  },
+];
+
+function syncVendorBalance() {
+  if (!controls.vendorBalance) return;
+  const snap = passengers.getSnapshot(state.lateral, state.z);
+  controls.vendorBalance.textContent = `${snap.wallet} MC`;
+}
+
+function renderVendorMenu() {
+  if (!controls.vendorMenuGrid) return;
+  controls.vendorMenuGrid.innerHTML = '';
+  for (const group of VENDOR_MENU) {
+    const card = document.createElement('section');
+    card.className = 'vendor-cat';
+    const h4 = document.createElement('h4');
+    h4.textContent = group.category;
+    card.appendChild(h4);
+    for (const item of group.items) {
+      const row = document.createElement('div');
+      row.className = 'vendor-item';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = item.name;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vendor-buy-btn';
+      btn.textContent = item.label || `${item.price} MC`;
+      btn.addEventListener('click', () => {
+        if (!passengers.spendCoins(item.price)) {
+          showToast('NEED MORE MAHEN COINS', `${item.name} costs ${item.price} Mahen Coins`);
+          return;
+        }
+        syncVendorBalance();
+        showToast('ORDER ENJOYED', `${COIN_BADGE}-${item.price} MC · Bought ${item.name}`);
+        showCompanionBubble({
+          speaker: 'Partner ❤️',
+          text: `Mmm, ${item.name}! Sharing Kolkata treats with you is the best!`,
+        });
+      });
+      row.append(nameSpan, btn);
+      card.appendChild(row);
+    }
+    controls.vendorMenuGrid.appendChild(card);
+  }
+}
+
+function toggleVendorModal(forceOpen = null) {
+  if (!controls.vendorModal) return;
+  const shouldOpen = forceOpen === null ? controls.vendorModal.hidden : Boolean(forceOpen);
+  controls.vendorModal.hidden = !shouldOpen;
+  if (shouldOpen) {
+    renderVendorMenu();
+    syncVendorBalance();
+  }
+}
+
+controls.vendorButton?.addEventListener('click', () => {
+  toggleVendorModal();
+  controls.vendorButton.blur();
+});
+controls.closeVendorModal?.addEventListener('click', () => toggleVendorModal(false));
+controls.vendorModal?.addEventListener('click', (event) => {
+  if (event.target === controls.vendorModal) toggleVendorModal(false);
+});
+controls.vendorInteractBtn?.addEventListener('click', () => {
+  if (state.vendorCooldown > 0) return;
+  const reward = 30 + Math.floor(Math.random() * 21); // 30 to 50 Mahen Coins
+  passengers.addCoins(reward);
+  state.vendorCooldown = 15;
+  syncVendorBalance();
+  showToast('VENDOR BONUS', `${COIN_BADGE}+${reward} Mahen Coins for helping the vendor!`);
+  showCompanionBubble({
+    speaker: 'Street Vendor 🙏',
+    text: `Thank you so much! Here is ${reward} Mahen Coins for your help!`,
+  });
+});
 function syncDayNightButton(mode = road.getTimeOfDay()) {
   if (!controls.dayNight) return;
   const isDay = mode === 'day';
@@ -1171,6 +1461,7 @@ function toggleTimeOfDay() {
   edenGardens?.setNightMode(nextMode === 'night');
   stPaulsCathedral?.setNightMode(nextMode === 'night');
   howrahBridge?.setNightMode(nextMode === 'night');
+  airport?.setNightMode(nextMode === 'night');
   traffic.setRainEnabled(nextMode !== 'day');
   renderer.toneMappingExposure = CONFIG.exposure;
   bloomPass.strength = CONFIG.bloomStrength;
@@ -1191,9 +1482,11 @@ const MUSIC_TRACKS = [
   { title: 'Echoes of Solitude', src: './music/Echoes%20of%20Solitude%20.wav' },
   { title: 'Maa Elen Ghore', src: './music/Maa%20Elen%20Ghore%20.wav' },
 ];
-const taxiRadio = new Audio(MUSIC_TRACKS[0].src);
-taxiRadio.preload = 'auto';
+const taxiRadio = new Audio();
+taxiRadio.preload = 'none';
 taxiRadio.volume = 0.55;
+const trackBlobCache = new Map();
+const trackFetchInFlight = new Map();
 state.musicEnabled = true;
 state.musicTrackIndex = 0;
 
@@ -1210,11 +1503,33 @@ function syncMusicButton() {
   controls.music.setAttribute('aria-label', active ? 'Stop taxi music' : 'Start taxi music');
 }
 
-function playCurrentTrack() {
+async function resolveCachedTrackUrl(src) {
+  if (trackBlobCache.has(src)) return trackBlobCache.get(src);
+  if (!trackFetchInFlight.has(src)) {
+    const p = fetch(src)
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('Audio fetch failed'))))
+      .then((blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        trackBlobCache.set(src, blobUrl);
+        trackFetchInFlight.delete(src);
+        return blobUrl;
+      })
+      .catch(() => {
+        trackFetchInFlight.delete(src);
+        return src;
+      });
+    trackFetchInFlight.set(src, p);
+  }
+  return trackFetchInFlight.get(src);
+}
+
+async function playCurrentTrack() {
   if (!state.musicEnabled || state.mode !== 'taxi') return;
   const targetSrc = MUSIC_TRACKS[state.musicTrackIndex].src;
-  if (!taxiRadio.src || !taxiRadio.src.endsWith(targetSrc.replace('./', ''))) {
-    taxiRadio.src = targetSrc;
+  const cachedUrl = await resolveCachedTrackUrl(targetSrc);
+  if (!state.musicEnabled || state.mode !== 'taxi') return;
+  if (taxiRadio.src !== cachedUrl) {
+    taxiRadio.src = cachedUrl;
   }
   const playPromise = taxiRadio.play();
   if (playPromise && typeof playPromise.then === 'function') {
@@ -1250,14 +1565,13 @@ function toggleMusic() {
 
 taxiRadio.addEventListener('ended', () => {
   state.musicTrackIndex = (state.musicTrackIndex + 1) % MUSIC_TRACKS.length;
-  taxiRadio.src = MUSIC_TRACKS[state.musicTrackIndex].src;
   syncMusicButton();
   if (state.musicEnabled && state.mode === 'taxi') playCurrentTrack();
 });
 
 syncMusicButton();
 window.addEventListener('pointerdown', (event) => {
-  companion.greetPlayer();
+  if (state.partnerBoarded) companion.greetPlayer();
   if (event.target.closest('#musicButton')) return;
   ensureMusicPlaying();
 }, { passive: true });
@@ -1307,7 +1621,7 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   ensureMusicPlaying();
-  companion.greetPlayer();
+  if (state.partnerBoarded) companion.greetPlayer();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
   if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     if (!event.repeat) {
@@ -1341,16 +1655,29 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.key.toLowerCase() === 'v' && !event.repeat && (state.mode === 'taxi' || state.mode === 'human')) toggleCamera();
   if (event.key.toLowerCase() === 'm' && !event.repeat) toggleBigMap();
-  if (event.key === 'Escape' && controls.bigMapModal && !controls.bigMapModal.hidden) toggleBigMap(false);
+  if (event.key.toLowerCase() === 'u' && !event.repeat) toggleVendorModal();
+  if (event.key === 'Escape') {
+    if (controls.bigMapModal && !controls.bigMapModal.hidden) toggleBigMap(false);
+    if (controls.vendorModal && !controls.vendorModal.hidden) toggleVendorModal(false);
+  }
   if (event.key.toLowerCase() === 'p' && !event.repeat) controls.pause?.click();
   if (event.key.toLowerCase() === 'g' && !event.repeat && state.mode === 'taxi') setAutoDrive(!state.autoDrive);
   if (event.key.toLowerCase() === 'h' && !event.repeat) {
     traffic.honk();
     companion.reactToEvent('honk');
   }
-  if (event.key.toLowerCase() === 'j' && !event.repeat) companion.tellJoke();
-  if (event.key.toLowerCase() === 'k' && !event.repeat) companion.sweetTalk();
-  if (event.key.toLowerCase() === 'f' && !event.repeat) companion.highFive();
+  if (event.key.toLowerCase() === 'j' && !event.repeat) {
+    if (state.partnerBoarded) companion.tellJoke();
+    else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
+  }
+  if (event.key.toLowerCase() === 'k' && !event.repeat) {
+    if (state.partnerBoarded) companion.sweetTalk();
+    else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
+  }
+  if (event.key.toLowerCase() === 'f' && !event.repeat) {
+    if (state.partnerBoarded) companion.highFive();
+    else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
+  }
   if (event.key.toLowerCase() === 't' && !event.repeat) {
     state.headlightsOn = !state.headlightsOn;
     showToast(
@@ -1477,17 +1804,20 @@ controls.doorActionBtn?.addEventListener('click', () => {
   controls.doorActionBtn.blur();
 });
 controls.jokeButton?.addEventListener('click', () => {
-  companion.tellJoke();
+  if (state.partnerBoarded) companion.tellJoke();
+  else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
   controls.jokeButton.blur();
 });
 controls.sweetButton?.addEventListener('click', () => {
-  companion.sweetTalk();
+  if (state.partnerBoarded) companion.sweetTalk();
+  else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
   controls.sweetButton.blur();
 });
 controls.highFiveButton?.addEventListener('click', () => {
-  companion.highFive();
+  if (state.partnerBoarded) companion.highFive();
+  else showToast('PICK UP PARTNER FIRST', 'Your partner is waiting at Presidency University on College Street');
   controls.highFiveButton.blur();
 });
 syncPlayerModeUI();
-showToast('ON FOOT IN KOLKATA', 'W / ↑ Walk · Shift + W / ↑ Run · Drag mouse to look · Ctrl+B near taxi to board');
+showToast('KOLKATA AIRPORT (CCU) · ARRIVALS', 'Head right down the ramp to Taxi Parking & board any of the 7 taxis (Ctrl+B)');
 requestAnimationFrame(frame);
