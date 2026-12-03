@@ -2418,7 +2418,7 @@ export function createTaxi(modelUrl = DEFAULT_MODEL_URL) {
 
   loadGLTF(modelUrl, { priority: 'high' }).then((gltf) => {
       body.remove(fallback.group);
-      const { wrapper, wheels, brakeLights, bounds } = normalizeLoadedModel(gltf.scene);
+      const { wrapper, wheels, brakeLights, bounds } = normalizeLoadedModel(gltf.scene.clone(true));
       body.add(wrapper);
       taxi.userData.wheels = wheels;
       taxi.userData.brakeLights = brakeLights;

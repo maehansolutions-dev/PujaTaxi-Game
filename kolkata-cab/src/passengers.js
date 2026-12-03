@@ -179,7 +179,8 @@ export function createPassengerSystem(scene, config, onEvent = () => {}) {
       z = playerZ - distanceUnits;
       x = roadCenterX(z) + passenger.side * (config.roadHalfWidth + config.footpathWidth * 0.58);
     }
-    const fare = Math.round((distanceUnits / config.worldUnitsPerGameMetre) * config.fareRsPerGameMetre);
+    // Taxi Fare: 50 - 100 Mahen Coins per mahen_coins_configuration.md
+    const fare = Math.min(100, Math.max(50, Math.round(50 + (distanceUnits / 450) * 50)));
     trip = { destination, x, z, fare, distance: distanceUnits };
     boarding = {
       startX: passenger.x,
@@ -272,5 +273,19 @@ export function createPassengerSystem(scene, config, onEvent = () => {}) {
       status: trip ? 'PASSENGER ON BOARD' : passenger ? 'PICK UP PASSENGER' : 'LOOKING FOR A FARE',
     };
   }
-  return { update, getSnapshot };
+  function addCoins(amount) {
+    const delta = Math.round(Number(amount) || 0);
+    if (delta <= 0) return wallet;
+    wallet += delta;
+    return wallet;
+  }
+
+  function spendCoins(amount) {
+    const cost = Math.round(Number(amount) || 0);
+    if (cost <= 0 || wallet < cost) return false;
+    wallet -= cost;
+    return true;
+  }
+
+  return { update, getSnapshot, addCoins, spendCoins };
 }

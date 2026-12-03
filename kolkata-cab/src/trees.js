@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_Z, AIRPORT_MIN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 export const DEFAULT_TREE_MODELS = [
@@ -209,7 +209,8 @@ export function createTreeSystem(
         t.root.rotation.y = roadAngle(t.z);
         const overRiver = t.z <= GANGA_SOUTH_BANK_Z + 10 && t.z >= GANGA_NORTH_BANK_Z - 10;
         const inHowrahStationVista = t.side === -1 && t.z < GANGA_NORTH_BANK_Z && t.z >= GANGA_NORTH_BANK_Z - 70;
-        t.root.visible = !overRiver && !inHowrahStationVista && t.z <= playerZ + 35 && t.z >= playerZ - 160;
+        const inAirportZone = t.side === -1 && t.z >= AIRPORT_MIN_Z - 4 && t.z <= AIRPORT_MAX_Z + 4;
+        t.root.visible = !overRiver && !inHowrahStationVista && !inAirportZone && t.z <= playerZ + 35 && t.z >= playerZ - 160;
       }
     },
   };

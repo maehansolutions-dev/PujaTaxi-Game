@@ -372,7 +372,7 @@
 import * as THREE from 'three';
 import { DEFAULT_BUILDING_MODELS } from './buildings.js';
 import { DEFAULT_TREE_MODELS, normalizeTreeModel } from './trees.js';
-import { ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 const INTERSECTION_SPACING = ROAD_BLOCK_SPACING;
@@ -635,6 +635,7 @@ export function createOpenWorldNetwork(scene, config) {
     Math.abs(wx - roadCenterX(wz)) > 16;
   const isCollegeOpening = (wx, wz) => Math.abs(wx - COLLEGE_STREET_X) <= COLLEGE_STREET_WIDTH / 2 + 4 && Math.abs(wz - COLLEGE_TURN_Z) <= 14;
   const inEdenZone = (wx, wz) => wx >= 24 && wx <= 142 && wz <= EDEN_Z + 46 && wz >= EDEN_Z - 46;
+  const inAirportZone = (wx, wz) => wx >= AIRPORT_MIN_X && wx <= AIRPORT_MAX_X && wz >= AIRPORT_MIN_Z && wz <= AIRPORT_MAX_Z;
   for (let i = -5; i <= 3; i++) {
     const z = i * INTERSECTION_SPACING;
     const nodeGroup = new THREE.Group();
@@ -719,6 +720,7 @@ export function createOpenWorldNetwork(scene, config) {
               inVictoriaZone(wx, wz) ||
               inCollegeZone(wx, wz) ||
               inEdenZone(wx, wz) ||
+              inAirportZone(wx, wz) ||
               (sideZ === -1 && (isVictoriaOpening(wx, z + roadOffset) || isCollegeOpening(wx, z + roadOffset)))
             ) continue;
             const root = new THREE.Group();
@@ -826,6 +828,7 @@ export function createOpenWorldNetwork(scene, config) {
             inVictoriaZone(x, z + walkZ) ||
             inCollegeZone(x, z + walkZ) ||
             inEdenZone(x, z + walkZ) ||
+            inAirportZone(x, z + walkZ) ||
             (sideZ === -1 && (isVictoriaOpening(x, z + roadOffset) || isCollegeOpening(x, z + roadOffset)))
           ) continue;
           const kind = Math.abs(Math.round(x / step) + i) % 4;
@@ -870,6 +873,7 @@ export function createOpenWorldNetwork(scene, config) {
             inVictoriaZone(x, z + roadOffset) ||
             inCollegeZone(x, z + roadOffset) ||
             inEdenZone(x, z + roadOffset) ||
+            inAirportZone(x, z + roadOffset) ||
             (sideZ === -1 && (isVictoriaOpening(x, z + roadOffset) || isCollegeOpening(x, z + roadOffset)))
           ) continue;
           const root = new THREE.Group();
@@ -884,6 +888,7 @@ export function createOpenWorldNetwork(scene, config) {
             inVictoriaZone(x, z + roadOffset) ||
             inCollegeZone(x, z + roadOffset) ||
             inEdenZone(x, z + roadOffset) ||
+            inAirportZone(x, z + roadOffset) ||
             (sideZ === -1 && (isVictoriaOpening(x, z + roadOffset) || isCollegeOpening(x, z + roadOffset)))
           ) continue;
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.8, 7), postMat);
@@ -942,6 +947,12 @@ export function createOpenWorldNetwork(scene, config) {
 
     // Eden Gardens East Perimeter Road (x = 126, connecting z = -320 and z = -400 around the stadium)
     if (Math.abs(x - 126) <= 5.0 && z <= -314 && z >= -406) return true;
+
+    // Airport Taxi Parking & exit driveway (on the right of the terminal)
+    if (x >= -30 && x <= 0 && z >= 44 && z <= 70) return true;
+
+    // Airport Flyover deck & curving ramps + ground join connector
+    if (z >= -49 && z <= 67 && Math.abs(x - getFlyoverCenterX(z)) <= 3.2) return true;
 
     return false;
   }

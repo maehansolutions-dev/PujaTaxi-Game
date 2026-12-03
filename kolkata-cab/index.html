@@ -23,7 +23,7 @@
       <section class="cash-card glass-card" aria-label="Wallet, trip distances, and taxi instruments">
         <div class="cash-row">
           <div class="cash-cell wallet-card">
-            <span class="eyebrow">DRIVER CASH</span>
+            <span class="eyebrow">MAHEN COINS</span>
             <strong id="walletValue"><svg class="coin-icon" viewBox="0 0 64 64" aria-hidden="true">
                 <defs>
                   <linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
@@ -41,8 +41,8 @@
                 <path d="M16 46V21L32 36L48 21V46" fill="none" stroke="#ffe47a" stroke-width="3.6"
                   stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="32" cy="37" r="4.2" fill="#ffe47a" stroke="#6e4402" stroke-width="1.5" />
-              </svg><span id="walletNum">0.00</span></strong>
-            <small id="walletNote">FARES CREDITED ON DROP-OFF</small>
+              </svg><span id="walletNum">0 MC</span></strong>
+            <small id="walletNote">+1 MC / 40s &middot; FARES &amp; VENDORS</small>
           </div>
           <div class="cash-cell">
             <span class="eyebrow">DIST REMAINING</span>
@@ -124,6 +124,29 @@
       </div>
     </aside>
 
+    <div id="vendorModal" class="big-map-modal" hidden role="dialog" aria-modal="true" aria-labelledby="vendorModalTitle">
+      <div class="big-map-sheet glass-card vendor-sheet">
+        <div class="big-map-header">
+          <div>
+            <span class="eyebrow">KOLKATA STREET STALLS &middot; 1 INR = 10 MAHEN COINS</span>
+            <strong id="vendorModalTitle">MAHEN COINS MENU &amp; VENDOR INTERACTIONS</strong>
+          </div>
+          <div class="vendor-header-actions">
+            <span id="vendorBalance" class="vendor-balance">0 MC</span>
+            <button id="closeVendorModal" class="glass-button big-map-close" type="button">CLOSE <kbd>ESC</kbd></button>
+          </div>
+        </div>
+        <div class="vendor-reward-bar">
+          <div>
+            <strong>Help Kolkata Street Vendor</strong>
+            <span>Complete a stall interaction to earn <b>30 – 50 Mahen Coins</b> (+1 MC passive every 40s)</span>
+          </div>
+          <button id="vendorInteractBtn" class="glass-button vendor-interact-btn" type="button">🤝 HELP VENDOR (+30–50 MC)</button>
+        </div>
+        <div id="vendorMenuGrid" class="vendor-menu-grid"></div>
+      </div>
+    </div>
+
     <div id="bigMapModal" class="big-map-modal" hidden role="dialog" aria-modal="true"
       aria-label="Full Kolkata Route Map">
       <div class="big-map-sheet glass-card">
@@ -160,6 +183,9 @@
       </button>
       <button id="highFiveButton" class="glass-button companion-btn" type="button" title="High five! (F)">
         🙌 <span>HIGH-FIVE</span> <kbd>F</kbd>
+      </button>
+      <button id="vendorButton" class="glass-button companion-btn" type="button" title="Kolkata Street Vendor &amp; Menu (U)">
+        🍛 <span>VENDOR</span> <kbd>U</kbd>
       </button>
     </div>
 
@@ -221,7 +247,7 @@
       <span><kbd>S</kbd> / <kbd>↓</kbd> Back / Brake &amp; reverse</span>
       <span><kbd>A</kbd> / <kbd>D</kbd> Strafe / Steer · Drag mouse to look</span>
       <span><kbd>Ctrl</kbd> + <kbd>B</kbd> Board / Exit taxi</span>
-      <span><kbd>J</kbd> Tell Joke · <kbd>K</kbd> Sweet Chat · <kbd>F</kbd> High-Five</span>
+      <span><kbd>J</kbd> Tell Joke · <kbd>K</kbd> Sweet Chat · <kbd>F</kbd> High-Five · <kbd>U</kbd> Vendor Menu</span>
       <span><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> Indicators · <kbd>B</kbd> Doors</span>
       <span><kbd>M</kbd> Big Map · <kbd>V</kbd> Camera · <kbd>P</kbd> Pause · <kbd>H</kbd> Horn</span>
       <span><kbd>Ctrl</kbd> + <kbd>I</kbd> Taxi Music · <kbd>N</kbd> Day / Night</span>

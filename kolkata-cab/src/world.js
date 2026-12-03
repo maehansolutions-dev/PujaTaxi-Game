@@ -17,10 +17,10 @@ export const CONFIG = {
   roadHalfWidth: 9,
   footpathWidth: 3.3,
   chunkLength: 80,
-  chunkCount: 9,
+  chunkCount: 7,
   roadAheadMargin: 80,
   fogNear: 90,
-  fogFar: 530,
+  fogFar: 410,
   detailLevel: 'medium',
   density: {
     low: { clutterStep: 10, people: 8, trees: 0, buildings: 0, poles: 2 },

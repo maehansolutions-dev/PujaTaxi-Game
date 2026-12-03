@@ -753,6 +753,21 @@ body {
   font: 8px "DM Mono", monospace;
 }
 
+.vendor-sheet { max-height: 86vh; overflow: hidden; }
+.vendor-header-actions { display: flex; align-items: center; gap: 10px; }
+.vendor-balance { padding: 5px 10px; border-radius: 999px; background: rgba(243, 189, 76, .16); border: 1px solid rgba(243, 189, 76, .45); color: #ffe47a; font: 700 12px "DM Mono", monospace; }
+.vendor-reward-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(243, 189, 76, .10); border: 1px solid rgba(243, 189, 76, .3); }
+.vendor-reward-bar strong { display: block; font: 700 12px "DM Mono", monospace; color: #f6c954; }
+.vendor-reward-bar span { display: block; font: 400 11px system-ui, sans-serif; color: #d6dde6; margin-top: 2px; }
+.vendor-interact-btn { padding: 8px 13px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #16181c; background: linear-gradient(135deg, #ffe27a, #eab01e); border-color: #fff2b2; cursor: pointer; }
+.vendor-interact-btn:disabled { opacity: .55; cursor: not-allowed; }
+.vendor-menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; overflow-y: auto; padding-right: 4px; max-height: 54vh; }
+.vendor-cat { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .09); }
+.vendor-cat h4 { margin: 0 0 8px; font: 700 10px "DM Mono", monospace; letter-spacing: .8px; text-transform: uppercase; color: #f6c954; }
+.vendor-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 12px; color: #e9eef3; }
+.vendor-item:first-of-type { border-top: none; }
+.vendor-buy-btn { padding: 3px 8px; border-radius: 6px; font: 600 10px "DM Mono", monospace; color: #ffe47a; background: rgba(243, 189, 76, .14); border: 1px solid rgba(243, 189, 76, .38); cursor: pointer; white-space: nowrap; }
+.vendor-buy-btn:hover { background: rgba(243, 189, 76, .28); }
 .touch-joystick {
   display: none;
   position: absolute;
@@ -768,7 +783,22 @@ body {
   -webkit-user-select: none;
 }
 
-body.mode-human .touch-joystick {
+body.mode-human .vendor-sheet { max-height: 86vh; overflow: hidden; }
+.vendor-header-actions { display: flex; align-items: center; gap: 10px; }
+.vendor-balance { padding: 5px 10px; border-radius: 999px; background: rgba(243, 189, 76, .16); border: 1px solid rgba(243, 189, 76, .45); color: #ffe47a; font: 700 12px "DM Mono", monospace; }
+.vendor-reward-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(243, 189, 76, .10); border: 1px solid rgba(243, 189, 76, .3); }
+.vendor-reward-bar strong { display: block; font: 700 12px "DM Mono", monospace; color: #f6c954; }
+.vendor-reward-bar span { display: block; font: 400 11px system-ui, sans-serif; color: #d6dde6; margin-top: 2px; }
+.vendor-interact-btn { padding: 8px 13px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #16181c; background: linear-gradient(135deg, #ffe27a, #eab01e); border-color: #fff2b2; cursor: pointer; }
+.vendor-interact-btn:disabled { opacity: .55; cursor: not-allowed; }
+.vendor-menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; overflow-y: auto; padding-right: 4px; max-height: 54vh; }
+.vendor-cat { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .09); }
+.vendor-cat h4 { margin: 0 0 8px; font: 700 10px "DM Mono", monospace; letter-spacing: .8px; text-transform: uppercase; color: #f6c954; }
+.vendor-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 12px; color: #e9eef3; }
+.vendor-item:first-of-type { border-top: none; }
+.vendor-buy-btn { padding: 3px 8px; border-radius: 6px; font: 600 10px "DM Mono", monospace; color: #ffe47a; background: rgba(243, 189, 76, .14); border: 1px solid rgba(243, 189, 76, .38); cursor: pointer; white-space: nowrap; }
+.vendor-buy-btn:hover { background: rgba(243, 189, 76, .28); }
+.touch-joystick {
   display: block;
 }
 
