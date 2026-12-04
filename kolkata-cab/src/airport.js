@@ -51,7 +51,7 @@ export function getAirportPedestrianY(x, z, prevY = 0) {
   // Flyover bridge & curving ramps (climbable from both ends, or walkable from 1st-floor Arrivals)
   if (z >= -48 && z <= 66) {
     const cx = getFlyoverCenterX(z);
-    if (Math.abs(x - cx) <= 3.0) {
+    if (Math.abs(x - cx) <= 5.4) {
       const bridgeY = getFlyoverElevationY(z);
       // If player is already on the ground under the elevated section, stay under it;
       // if on the ramp/deck (within 1.6m of bridge height), follow the bridge!
@@ -392,17 +392,22 @@ export function createKolkataAirport(scene, { taxiBays = [] } = {}) {
     group.add(depDash);
   }
 
-  // Continuous Elevated Flyover Platform (z = 2..40) + Curving Ramps + Ground Join to Main Road (-48..66)
-  const flyoverMesh = buildCurvedFlyoverMesh(-48, 66, 2.85, 0.45, 96, tarmacMat);
+  // Widened Continuous Elevated Flyover Platform (10.8m wide, z = 2..40) + Curving Ramps + Ground Join (-48..66)
+  const flyoverMesh = buildCurvedFlyoverMesh(-48, 66, 5.4, 0.45, 96, tarmacMat);
   group.add(flyoverMesh);
 
-  // Concrete parapet curbs & metallic steel guardrails along the elevated & sloped bridge (-20..66)
+  // Center median divider between left-going and right-coming carriageways
+  const dividerMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 });
+  group.add(buildCurvedRailRibbon(-20, 66, 0, 0, 0.22, 0.32, 72, concreteMat));
+  group.add(buildCurvedRailRibbon(-20, 66, 0, 0.32, 0.18, 0.08, 72, dividerMat));
+
+  // Concrete parapet curbs & metallic steel guardrails along BOTH outer edges (±5.25m)
   for (const side of [-1, 1]) {
-    group.add(buildCurvedRailRibbon(-20, 66, side * 2.75, 0, 0.14, 0.52, 72, concreteMat));
-    group.add(buildCurvedRailRibbon(-20, 66, side * 2.75, 0.86, 0.06, 0.10, 72, steelMat));
-    group.add(buildCurvedRailRibbon(-20, 66, side * 2.75, 0.64, 0.05, 0.07, 72, steelMat));
+    group.add(buildCurvedRailRibbon(-20, 66, side * 5.25, 0, 0.16, 0.52, 72, concreteMat));
+    group.add(buildCurvedRailRibbon(-20, 66, side * 5.25, 0.86, 0.06, 0.10, 72, steelMat));
+    group.add(buildCurvedRailRibbon(-20, 66, side * 5.25, 0.64, 0.05, 0.07, 72, steelMat));
   }
-  // Vertical guardrail posts & edge reflector strips every 3m
+  // Vertical guardrail posts every 3m along both outer edges
   const postGeo = new THREE.BoxGeometry(0.09, 0.52, 0.09);
   for (let dz = -19; dz <= 64; dz += 3) {
     const cx = getFlyoverCenterX(dz);
@@ -413,7 +418,7 @@ export function createKolkataAirport(scene, { taxiBays = [] } = {}) {
     const nz = -dx / len;
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(postGeo, steelMat);
-      post.position.set(cx + nx * side * 2.75, y + 0.72, dz + nz * side * 2.75);
+      post.position.set(cx + nx * side * 5.25, y + 0.72, dz + nz * side * 5.25);
       group.add(post);
     }
   }
@@ -424,32 +429,36 @@ export function createKolkataAirport(scene, { taxiBays = [] } = {}) {
     const cx = getFlyoverCenterX(lz);
     const y = getFlyoverElevationY(lz);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), steelMat);
-    pole.position.set(cx + 2.82, y + 2.5, lz);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), steelMat);
-    arm.position.set(cx + 2.3, y + 4.55, lz);
+    pole.position.set(cx + 5.32, y + 2.5, lz);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.08), steelMat);
+    arm.position.set(cx + 4.65, y + 4.55, lz);
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.18), lampBulbMat);
-    bulb.position.set(cx + 1.85, y + 4.48, lz);
+    bulb.position.set(cx + 4.1, y + 4.48, lz);
     group.add(pole, arm, bulb);
   }
 
-  // Continuous curved lane dashes along the flyover deck, ramps, and main-road join
+  // Continuous curved lane dashes on BOTH sides of the divider (-2.6m left, +2.6m right)
   for (let dz = -44; dz <= 62; dz += 4.5) {
     const y0 = getFlyoverElevationY(dz - 1.0);
     const y1 = getFlyoverElevationY(dz + 1.0);
     const x0 = getFlyoverCenterX(dz - 1.0);
     const x1 = getFlyoverCenterX(dz + 1.0);
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 2.0), roadDashMat);
-    dash.rotation.order = 'YXZ';
-    dash.rotation.y = Math.atan2(x1 - x0, 2.0);
-    dash.rotation.x = -Math.PI / 2 - Math.atan2(y1 - y0, 2.0);
-    dash.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5 + 0.025, dz);
-    group.add(dash);
+    const rotY = Math.atan2(x1 - x0, 2.0);
+    const rotX = -Math.PI / 2 - Math.atan2(y1 - y0, 2.0);
+    for (const laneOff of [-2.6, 2.6]) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 2.0), roadDashMat);
+      dash.rotation.order = 'YXZ';
+      dash.rotation.y = rotY;
+      dash.rotation.x = rotX;
+      dash.position.set((x0 + x1) * 0.5 + laneOff, (y0 + y1) * 0.5 + 0.025, dz);
+      group.add(dash);
+    }
   }
 
-  // Flyover support pillars along the continuous elevated platform (clear of the main avenue sidewalk)
+  // Flyover support pillars along the continuous elevated platform
   for (const pz of [4, 15, 27, 38]) {
-    for (const px of [-16.8, -12.2]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, AIRPORT_ARRIVALS_Y, 12), concreteMat);
+    for (const px of [-15.8, -7.4]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, AIRPORT_ARRIVALS_Y, 12), concreteMat);
       pillar.position.set(px, AIRPORT_ARRIVALS_Y * 0.5, pz);
       group.add(pillar);
     }
@@ -502,14 +511,16 @@ export function createKolkataAirport(scene, { taxiBays = [] } = {}) {
   parkingLight.position.set(-22, 6.2, 56);
   group.add(canopyLight, depLight, parkingLight);
 
-  // Moving 3D GLB car & bus traffic following the curved flyover & main-road ramps
+  // Left-hand traffic on the widened flyover:
+  // Going North (-Z, dir = -1) uses left carriageway (laneOffset = -2.6)
+  // Coming South (+Z, dir = +1) uses right carriageway (laneOffset = +2.6)
   const flyoverSpecs = [
-    { url: './models/taxi_new.glb', length: 4.45, forwardIsNegZ: true, laneOffset: -1.25, dir: 1, z: -18, speed: 10.5 },
-    { url: './models/volk_jetta.glb', length: 4.45, forwardIsNegZ: false, laneOffset: 1.25, dir: -1, z: -2, speed: 12.2 },
-    { url: './models/bus1.glb', length: 8.6, forwardIsNegZ: false, laneOffset: -1.25, dir: 1, z: 14, speed: 8.8 },
-    { url: './models/taxi_new.glb', length: 4.45, forwardIsNegZ: true, laneOffset: 1.25, dir: -1, z: 28, speed: 11.4 },
-    { url: './models/volk_jetta.glb', length: 4.45, forwardIsNegZ: false, laneOffset: -1.25, dir: 1, z: 42, speed: 11.8 },
-    { url: './models/bus2.glb', length: 8.6, forwardIsNegZ: false, laneOffset: 1.25, dir: -1, z: 58, speed: 9.2 },
+    { url: './models/taxi_new.glb', length: 4.45, forwardIsNegZ: true, laneOffset: -2.6, dir: -1, z: -18, speed: 10.5 },
+    { url: './models/volk_jetta.glb', length: 4.45, forwardIsNegZ: false, laneOffset: 2.6, dir: 1, z: -2, speed: 11.8 },
+    { url: './models/bus1.glb', length: 8.4, forwardIsNegZ: false, laneOffset: -2.6, dir: -1, z: 16, speed: 8.8 },
+    { url: './models/taxi_new.glb', length: 4.45, forwardIsNegZ: true, laneOffset: 2.6, dir: 1, z: 26, speed: 11.0 },
+    { url: './models/volk_jetta.glb', length: 4.45, forwardIsNegZ: false, laneOffset: -2.6, dir: -1, z: 48, speed: 11.4 },
+    { url: './models/bus2.glb', length: 8.4, forwardIsNegZ: false, laneOffset: 2.6, dir: 1, z: 58, speed: 9.0 },
   ];
   const flyoverCars = flyoverSpecs.map((spec) => {
     const holder = new THREE.Group();
@@ -524,16 +535,68 @@ export function createKolkataAirport(scene, { taxiBays = [] } = {}) {
       mesh: holder,
       z: spec.z,
       speed: spec.speed,
+      currentSpeed: spec.speed,
       laneOffset: spec.laneOffset,
       dir: spec.dir,
+      length: spec.length,
+      honkCooldown: 0,
     };
   });
 
-  function update(dt) {
+  function update(dt, ctx = null) {
     for (const fc of flyoverCars) {
-      fc.z += fc.dir * fc.speed * dt;
+      if (fc.honkCooldown > 0) fc.honkCooldown = Math.max(0, fc.honkCooldown - dt);
+
+      const fcX = getFlyoverCenterX(fc.z) + fc.laneOffset;
+      const fcY = getFlyoverElevationY(fc.z);
+      let targetSpeed = fc.speed;
+      let shouldHonk = false;
+
+      // Check proximity to player on foot, player's taxi, and other flyover cars in same lane
+      const obstacles = [];
+      if (ctx) {
+        if (ctx.mode !== 'taxi') {
+          obstacles.push({ x: ctx.playerX, y: ctx.playerY, z: ctx.playerZ, pad: 3.2 + fc.length * 0.5, isPlayer: true });
+        }
+        obstacles.push({ x: ctx.taxiX, y: ctx.taxiY, z: ctx.taxiZ, pad: 4.8 + fc.length * 0.5, isPlayer: true });
+      }
+      for (const other of flyoverCars) {
+        if (other === fc || other.dir !== fc.dir) continue;
+        obstacles.push({
+          x: getFlyoverCenterX(other.z) + other.laneOffset,
+          y: getFlyoverElevationY(other.z),
+          z: other.z,
+          pad: (other.length + fc.length) * 0.5 + 2.2,
+          isPlayer: false,
+        });
+      }
+
+      for (const obs of obstacles) {
+        if (Math.abs(obs.y - fcY) > 2.2) continue;
+        const dzAhead = (obs.z - fc.z) * fc.dir;
+        const dxSide = Math.abs(obs.x - fcX);
+        if (dzAhead > 0 && dzAhead < obs.pad + 7.5 && dxSide < 2.3) {
+          if (dzAhead <= obs.pad) {
+            targetSpeed = 0;
+            if (obs.isPlayer) shouldHonk = true;
+          } else {
+            const ratio = (dzAhead - obs.pad) / 7.5;
+            targetSpeed = Math.min(targetSpeed, fc.speed * ratio);
+            if (obs.isPlayer && ratio < 0.7) shouldHonk = true;
+          }
+        }
+      }
+
+      if (shouldHonk && fc.honkCooldown <= 0) {
+        fc.honkCooldown = 2.6;
+        ctx?.onHonk?.();
+      }
+
+      fc.currentSpeed = THREE.MathUtils.lerp(fc.currentSpeed, targetSpeed, Math.min(1, dt * 6));
+      fc.z += fc.dir * fc.currentSpeed * dt;
       if (fc.dir > 0 && fc.z > 66) fc.z = -48;
       if (fc.dir < 0 && fc.z < -48) fc.z = 66;
+
       const y = getFlyoverElevationY(fc.z);
       const cx = getFlyoverCenterX(fc.z);
       const zAhead = fc.z + 0.5 * fc.dir;
