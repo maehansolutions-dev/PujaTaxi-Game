@@ -248,6 +248,7 @@
 //     const distAlley = Math.abs(mod80 - ALLEY_SPACING);
 //     if (distAlley <= 2.3 && Math.abs(x) <= 104) return true;
 
+//     // 3. Nothing else is drivable
 //     return false;
 //   }
 
@@ -372,7 +373,7 @@
 import * as THREE from 'three';
 import { DEFAULT_BUILDING_MODELS } from './buildings.js';
 import { DEFAULT_TREE_MODELS, normalizeTreeModel } from './trees.js';
-import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_X, HOTEL_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 const INTERSECTION_SPACING = ROAD_BLOCK_SPACING;
@@ -635,6 +636,7 @@ export function createOpenWorldNetwork(scene, config) {
     Math.abs(wx - roadCenterX(wz)) > 16;
   const isCollegeOpening = (wx, wz) => Math.abs(wx - COLLEGE_STREET_X) <= COLLEGE_STREET_WIDTH / 2 + 4 && Math.abs(wz - COLLEGE_TURN_Z) <= 14;
   const inEdenZone = (wx, wz) => wx >= 24 && wx <= 142 && wz <= EDEN_Z + 46 && wz >= EDEN_Z - 46;
+  const inHotelZone = (wx, wz) => wx >= 24 && wx <= 92 && wz <= -234 && wz >= -282;
   const inAirportZone = (wx, wz) => wx >= AIRPORT_MIN_X && wx <= AIRPORT_MAX_X && wz >= AIRPORT_MIN_Z && wz <= AIRPORT_MAX_Z;
   for (let i = -5; i <= 3; i++) {
     const z = i * INTERSECTION_SPACING;
@@ -642,11 +644,12 @@ export function createOpenWorldNetwork(scene, config) {
     nodeGroup.position.set(0, 0, z);
     group.add(nodeGroup);
 
-    // Wide cross street extending ±140m along X (clip +X at z=-160 for Victoria, -X for College St at i<=-2)
+    // Wide cross street extending ±140m along X (clip +X at z=-160 for Victoria, +X at z=-240 for Hotel Maehan, -X for College St at i<=-2)
     const clipVictoriaCross = i === -2;
+    const clipHotelCross = i === -3;
     const clipCollegeSide = i <= -2 && i >= -5;
     const crossLeftX = clipCollegeSide ? -46 : -CROSS_STREET_LENGTH / 2;
-    const crossRightX = clipVictoriaCross ? 12 : CROSS_STREET_LENGTH / 2;
+    const crossRightX = clipVictoriaCross ? 12 : clipHotelCross ? 42 : CROSS_STREET_LENGTH / 2;
     const crossLen = crossRightX - crossLeftX;
     const crossOffsetX = (crossLeftX + crossRightX) / 2;
     const crossStreet = new THREE.Mesh(new THREE.PlaneGeometry(crossLen, CROSS_STREET_WIDTH), mainStreetMat);
@@ -662,6 +665,7 @@ export function createOpenWorldNetwork(scene, config) {
     for (const sideZ of [-1, 1]) {
       for (const dirX of [-1, 1]) {
         if (clipVictoriaCross && dirX === 1) continue;
+        if (clipHotelCross && dirX === 1) continue;
         if (clipCollegeSide && dirX === -1) continue;
         const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(crossWingLen, 4.4), sidewalkMat);
         sidewalk.rotation.x = -Math.PI / 2;
@@ -720,6 +724,7 @@ export function createOpenWorldNetwork(scene, config) {
               inVictoriaZone(wx, wz) ||
               inCollegeZone(wx, wz) ||
               inEdenZone(wx, wz) ||
+              inHotelZone(wx, wz) ||
               inAirportZone(wx, wz) ||
               (sideZ === -1 && (isVictoriaOpening(wx, z + roadOffset) || isCollegeOpening(wx, z + roadOffset)))
             ) continue;
@@ -828,6 +833,7 @@ export function createOpenWorldNetwork(scene, config) {
             inVictoriaZone(x, z + walkZ) ||
             inCollegeZone(x, z + walkZ) ||
             inEdenZone(x, z + walkZ) ||
+            inHotelZone(x, z + walkZ) ||
             inAirportZone(x, z + walkZ) ||
             (sideZ === -1 && (isVictoriaOpening(x, z + roadOffset) || isCollegeOpening(x, z + roadOffset)))
           ) continue;
@@ -951,8 +957,11 @@ export function createOpenWorldNetwork(scene, config) {
     // Airport Taxi Parking & exit driveway (on the right of the terminal)
     if (x >= -30 && x <= 0 && z >= 44 && z <= 70) return true;
 
-    // Airport Flyover deck & curving ramps + ground join connector
-    if (z >= -49 && z <= 67 && Math.abs(x - getFlyoverCenterX(z)) <= 3.2) return true;
+    // Airport Flyover deck & curving ramps + ground join connector (widened 2-lane)
+    if (z >= -49 && z <= 67 && Math.abs(x - getFlyoverCenterX(z)) <= 5.5) return true;
+
+    // Hotel Maehan curved driveway & parking area (east of Netaji Statue crossing z = -240)
+    if (x >= 32 && x <= 86 && z <= -234 && z >= -280) return true;
 
     return false;
   }

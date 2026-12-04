@@ -24,6 +24,7 @@ import { createOpenWorldNetwork } from './src/openworld.js';
 import { createVictoriaMemorialLandmark } from './src/victoriaMemorial.js';
 import { createCollegeStreetCorridor } from './src/collegeStreet.js';
 import { createNetajiMonument } from './src/netajiMonument.js';
+import { createHotelLandmark } from './src/hotel.js';
 import { createEdenGardensLandmark } from './src/edenGardens.js';
 import { createStPaulsCathedralLandmark } from './src/stPaulsCathedral.js';
 import { createHowrahBridgeLandmark } from './src/howrahBridge.js';
@@ -74,6 +75,8 @@ const collegeStreet = createCollegeStreetCorridor(scene);
 collegeStreet.setNightMode(road.getTimeOfDay() === 'night');
 const netajiMonument = createNetajiMonument(scene);
 netajiMonument.setNightMode(road.getTimeOfDay() === 'night');
+const hotelLandmark = createHotelLandmark(scene);
+hotelLandmark.setNightMode(road.getTimeOfDay() === 'night');
 const edenGardens = createEdenGardensLandmark(scene);
 edenGardens.setNightMode(road.getTimeOfDay() === 'night');
 const stPaulsCathedral = createStPaulsCathedralLandmark(scene);
@@ -376,7 +379,7 @@ function inputSteer() {
 }
 
 function getVehicleElevationY(x, z) {
-  if (z >= -48 && z <= 66 && Math.abs(x - getFlyoverCenterX(z)) <= 3.2) {
+  if (z >= -48 && z <= 66 && Math.abs(x - getFlyoverCenterX(z)) <= 5.5) {
     return getFlyoverElevationY(z);
   }
   return getBridgeElevationY(z);
@@ -384,16 +387,16 @@ function getVehicleElevationY(x, z) {
 
 function buildTourRoute() {
   const route = [
-    // Leg 1: Exit Taxi Parking -> Climb South Ramp onto Bridge -> Curve Right -> Go straight a little -> Join Main Road -> Victoria Memorial
+    // Leg 1: Exit Taxi Parking -> Climb South Ramp onto Widened Bridge (Left Side) -> Curve Right -> Join Main Road -> Victoria Memorial
     { x: -16.5, z: 65.5, maxSpeed: 26, indicator: null },
-    { x: -6.2, z: 64.5, maxSpeed: 30, indicator: 'left' },
-    { x: getFlyoverCenterX(54), z: 54, maxSpeed: 38, indicator: null },
-    { x: getFlyoverCenterX(40), z: 40, maxSpeed: 44, indicator: null },
-    { x: getFlyoverCenterX(21), z: 21, maxSpeed: 48, indicator: null },
-    { x: getFlyoverCenterX(2), z: 2, maxSpeed: 44, indicator: null },
-    { x: getFlyoverCenterX(-10), z: -10, maxSpeed: 40, indicator: 'right' },
-    { x: getFlyoverCenterX(-20), z: -20, maxSpeed: 42, indicator: null },
-    { x: getFlyoverCenterX(-34), z: -34, maxSpeed: 48, indicator: 'right' },
+    { x: getFlyoverCenterX(64) - 2.6, z: 64.5, maxSpeed: 30, indicator: 'left' },
+    { x: getFlyoverCenterX(54) - 2.6, z: 54, maxSpeed: 38, indicator: null },
+    { x: getFlyoverCenterX(40) - 2.6, z: 40, maxSpeed: 44, indicator: null },
+    { x: getFlyoverCenterX(21) - 2.6, z: 21, maxSpeed: 48, indicator: null },
+    { x: getFlyoverCenterX(2) - 2.6, z: 2, maxSpeed: 44, indicator: null },
+    { x: getFlyoverCenterX(-10) - 2.6, z: -10, maxSpeed: 40, indicator: 'right' },
+    { x: getFlyoverCenterX(-20) - 2.6, z: -20, maxSpeed: 42, indicator: null },
+    { x: getFlyoverCenterX(-34) - 2.6, z: -34, maxSpeed: 48, indicator: 'right' },
     { x: getFlyoverCenterX(-48), z: -48, maxSpeed: 64, indicator: null },
     { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
     { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
@@ -844,7 +847,17 @@ function update(dt) {
     }
   }
 
-  airport.update(dt);
+  const trafficHorn = () => traffic.honk();
+  airport.update(dt, {
+    playerX: state.humanX,
+    playerY: state.humanY ?? 0,
+    playerZ: state.humanZ,
+    taxiX: state.lateral,
+    taxiY: getVehicleElevationY(state.lateral, state.z),
+    taxiZ: state.z,
+    mode: state.mode,
+    onHonk: trafficHorn,
+  });
 
   if (state.mode === 'human') {
     updateHuman(dt);
@@ -989,11 +1002,11 @@ function update(dt) {
   const focusZ = state.mode === 'taxi' ? state.z : state.humanZ;
   const focusHeading = state.mode === 'taxi' ? state.heading : state.humanYaw;
   openWorld?.update(focusX, focusZ, dt);
-  const trafficHorn = () => traffic.honk();
-  autoTraffic?.update(state.lateral, state.z, state.speed, dt, trafficHorn);
-  jettaTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
-  taxiTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
-  busTraffic?.update(state.lateral, state.z, state.speed, dt, isNight, trafficHorn);
+  const trafficFocusSpeed = state.mode === 'taxi' ? state.speed : 0;
+  autoTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, trafficHorn);
+  jettaTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
+  taxiTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
+  busTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
   pedestrians?.update(focusZ, dt);
   collegeStreet?.update?.(dt, performance.now() * 0.001);
   howrahBridge?.update?.(dt, performance.now() * 0.001);
@@ -1458,6 +1471,7 @@ function toggleTimeOfDay() {
   victoriaMemorial?.setNightMode(nextMode === 'night');
   collegeStreet?.setNightMode(nextMode === 'night');
   netajiMonument?.setNightMode(nextMode === 'night');
+  hotelLandmark?.setNightMode(nextMode === 'night');
   edenGardens?.setNightMode(nextMode === 'night');
   stPaulsCathedral?.setNightMode(nextMode === 'night');
   howrahBridge?.setNightMode(nextMode === 'night');

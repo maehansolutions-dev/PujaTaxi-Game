@@ -38,6 +38,8 @@ export const COLLEGE_CURVE_START_Z = -310;
 export const COLLEGE_MERGE_Z = -420;
 export const COLLEGE_CROSSING_Z = COLLEGE_MERGE_Z;
 export const NETAJI_CROSSING_Z = -240;
+export const HOTEL_X = 46;
+export const HOTEL_Z = -260;
 export const EDEN_X = 76;
 export const EDEN_Z = -360;
 export const STPAUL_X = -70;
@@ -85,13 +87,13 @@ export function getFlyoverCenterX(z) {
   if (z < 2) {
     const u = (2 - z) / 22;
     const smooth = u * u * (3 - 2 * u);
-    return -14.5 + (-8.2 - -14.5) * smooth;
+    return -11.6 + (-8.2 - -11.6) * smooth;
   }
-  if (z <= 40) return -14.5;
+  if (z <= 40) return -11.6;
   if (z < 66) {
     const u = (z - 40) / 26;
     const smooth = u * u * (3 - 2 * u);
-    return -14.5 + (-5.8 - -14.5) * smooth;
+    return -11.6 + (-5.8 - -11.6) * smooth;
   }
   return -5.8;
 }
