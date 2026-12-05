@@ -16,6 +16,16 @@
 </head>
 
 <body>
+  <div id="introOverlay" class="intro-overlay" aria-label="Flight arrival intro video">
+    <video id="introVideo" class="intro-video" src="./sample/Airplaneflying.mp4" autoplay muted playsinline preload="auto"></video>
+    <div class="intro-bar">
+      <div class="intro-status">
+        <span class="eyebrow">FLIGHT ARRIVAL &middot; KOLKATA (CCU)</span>
+        <strong id="introStatusText">Loading Kolkata streets, airport &amp; taxis...</strong>
+      </div>
+      <button id="skipIntroBtn" class="glass-button intro-skip-btn" type="button">SKIP INTRO &rarr;</button>
+    </div>
+  </div>
   <main class="game-shell" aria-label="Kolkata Cab driving game">
     <canvas id="game" aria-label="Kolkata street and taxi game"></canvas>
 
@@ -41,8 +51,8 @@
                 <path d="M16 46V21L32 36L48 21V46" fill="none" stroke="#ffe47a" stroke-width="3.6"
                   stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="32" cy="37" r="4.2" fill="#ffe47a" stroke="#6e4402" stroke-width="1.5" />
-              </svg><span id="walletNum">0 MC</span></strong>
-            <small id="walletNote">+1 MC / 40s &middot; FARES &amp; VENDORS</small>
+              </svg><span id="walletNum">10 MC</span></strong>
+            <small id="walletNote">+1 MC / 40s &middot; -1 MC / min MOVING</small>
           </div>
           <div class="cash-cell">
             <span class="eyebrow">DIST REMAINING</span>
@@ -66,12 +76,6 @@
             <div class="rpm-track"><i id="rpmBar"></i></div>
           </div>
         </div>
-      </section>
-      <section class="passenger-card glass-card" id="passengerCard" aria-label="Passenger information" hidden>
-        <span class="eyebrow passenger-kicker">FARE REQUEST &middot; PARK STREET</span>
-        <strong id="passengerName">PASSENGER</strong>
-        <span class="destination-line">DESTINATION <b id="passengerDestination">HOWRAH STATION</b></span>
-        <p id="passengerQuote">&ldquo;Dada, please take the Strand Road route.&rdquo;</p>
       </section>
     </div>
 

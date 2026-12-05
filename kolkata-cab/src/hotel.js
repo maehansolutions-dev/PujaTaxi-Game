@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadGLTF } from './gltfCache.js';
 import { HOTEL_X, HOTEL_Z } from './roadLayout.js';
+import { normalizeTreeModel } from './trees.js';
 
 const MODEL_URL = './models/hotel.glb';
 const TARGET_LENGTH_Z = 30;
@@ -353,6 +354,33 @@ export function createHotelLandmark(scene) {
     line.position.set(33.5, 0.028, pz);
     group.add(line);
   }
+  // Label BAY 1..4 on the parking bays (BAY 4 at local x = 33.4, z = -1.75)
+  [-12.25, -8.75, -5.25, -1.75].forEach((bz, idx) => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = idx === 3 ? 'rgba(14, 165, 233, 0.28)' : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = idx === 3 ? '#38bdf8' : '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 248, 120);
+    ctx.fillStyle = idx === 3 ? '#e0f2fe' : '#fde047';
+    ctx.font = 'bold 48px Manrope, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`BAY ${idx + 1}`, 128, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const pad = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, 2.5),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.rotation.z = Math.PI / 2;
+    pad.position.set(33.4, 0.026, bz);
+    group.add(pad);
+  });
   const backCurb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 24), curbMat);
   backCurb.position.set(36.8, 0.2, -6.5);
   group.add(backCurb);
@@ -440,8 +468,43 @@ export function createHotelLandmark(scene) {
     })
     .catch((err) => console.warn('[hotel.js] Failed to load hotel.glb:', err));
 
+  // Sunrise Tree Grove on the eastern lawn behind Hotel Maehan (for morning sunrise vista)
+  const treeUrls = ['./models/tree1.glb', './models/tree4.glb', './models/tree5.glb'];
+  const groveCoords = [
+    [42, -20, 7.2], [47, -13, 8.4], [44, -5, 6.8], [50, 3, 7.9],
+    [43, 11, 7.1], [54, -17, 8.6], [56, -8, 7.5], [53, 8, 8.2],
+  ];
+  treeUrls.forEach((url, mIdx) => {
+    loadGLTF(url, { priority: 'low' })
+      .then((gltf) => {
+        const tpl = normalizeTreeModel(gltf.scene.clone(true));
+        groveCoords.forEach(([tx, tz, th], idx) => {
+          if (idx % treeUrls.length !== mIdx) return;
+          const t = tpl.clone(true);
+          t.scale.setScalar(th);
+          t.position.set(tx, 0, tz);
+          t.rotation.y = idx * 1.1;
+          group.add(t);
+        });
+      })
+      .catch(() => {});
+  });
+
+  // Glowing check-in ring in front of Hotel Maehan lobby entrance door
+  const checkInMarker = new THREE.Mesh(
+    new THREE.RingGeometry(0.95, 1.35, 28),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+  );
+  checkInMarker.rotation.x = -Math.PI / 2;
+  checkInMarker.position.set(19.6, 0.04, 4.5);
+  checkInMarker.visible = false;
+  group.add(checkInMarker);
+
   return {
     group,
+    setCheckInVisible(visible) {
+      checkInMarker.visible = Boolean(visible);
+    },
     setNightMode(isNight) {
       const night = Boolean(isNight);
       entranceLight.intensity = night ? 16 : 2;
