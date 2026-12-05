@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRPORT_MAX_Z, AIRPORT_MIN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_Z, STPAUL_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_Z, AIRPORT_MIN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_Z, MALL_Z, STPAUL_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 export const DEFAULT_BUILDING_MODELS = [
@@ -265,7 +265,8 @@ export function createBuildingLoopSystem(
           const inStPaulClearing = slot.side === -1 && Math.abs(slot.z - STPAUL_Z) <= 44;
           const inAirportClearing = slot.side === -1 && slot.z >= AIRPORT_MIN_Z - 4 && slot.z <= AIRPORT_MAX_Z + 4;
           const inHotelClearing = slot.side === 1 && Math.abs(slot.z - HOTEL_Z) <= 18;
-          slot.holder.visible = slot.loaded && !inStPaulClearing && !inAirportClearing && !inHotelClearing && !isRoadOpening(slot.z, (slot.extentZ || 2.0) + 0.3);
+          const inMallClearing = slot.side === 1 && Math.abs(slot.z - MALL_Z) <= 24;
+          slot.holder.visible = slot.loaded && !inStPaulClearing && !inAirportClearing && !inHotelClearing && !inMallClearing && !isRoadOpening(slot.z, (slot.extentZ || 2.0) + 0.3);
           applyLoopTint(slot, slot.loopCycle);
           triggerSpawnAnimation(slot, 0);
         }
@@ -276,6 +277,10 @@ export function createBuildingLoopSystem(
           continue;
         }
         if (slot.side === 1 && Math.abs(slot.z - HOTEL_Z) <= 18) {
+          slot.root.visible = false;
+          continue;
+        }
+        if (slot.side === 1 && Math.abs(slot.z - MALL_Z) <= 24) {
           slot.root.visible = false;
           continue;
         }

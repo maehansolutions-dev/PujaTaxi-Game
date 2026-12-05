@@ -44,6 +44,8 @@ export const EDEN_X = 76;
 export const EDEN_Z = -360;
 export const STPAUL_X = -70;
 export const STPAUL_Z = -520;
+export const MALL_X = 12;
+export const MALL_Z = -520;
 
 export const GANGA_SOUTH_BANK_Z = -625;
 export const GANGA_NORTH_BANK_Z = -875;
