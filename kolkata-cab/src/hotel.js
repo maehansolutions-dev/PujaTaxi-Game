@@ -188,38 +188,150 @@ export function createHotelLandmark(scene) {
   forecourt.receiveShadow = true;
   group.add(forecourt);
 
-  // Extended Rear Hotel Wing & Atrium (eliminates empty space behind hotel.glb)
+  // Extended Rear Hotel Wing & Atrium (Tall 6.5m Ground-Floor Lobby + Upper Floors y = 6.5..12.2m)
   const rearWing = new THREE.Group();
-  const wingH = 10.6;
-  const wingBody = new THREE.Mesh(new THREE.BoxGeometry(15.5, wingH, 22), sandstoneMat);
-  wingBody.position.set(10.5, wingH * 0.5, -2.5);
-  wingBody.receiveShadow = true;
-  rearWing.add(wingBody);
+  const wingH = 12.2;
+  const lobbyH = 6.5;
+  // Upper floors above the open lobby
+  const upperBody = new THREE.Mesh(new THREE.BoxGeometry(15.5, wingH - lobbyH, 22), sandstoneMat);
+  upperBody.position.set(10.5, lobbyH + (wingH - lobbyH) * 0.5, -2.5);
+  upperBody.receiveShadow = true;
+  rearWing.add(upperBody);
 
-  // Matching horizontal window bands on the extended hotel wing
-  for (let wy = 1.8; wy <= 9.2; wy += 1.65) {
+  // Horizontal window bands on upper floors only (leaving ground floor open to walk through!)
+  for (let wy = 7.4; wy <= 11.4; wy += 1.65) {
     const band = new THREE.Mesh(new THREE.BoxGeometry(15.7, 0.72, 22.2), darkWindowMat);
     band.position.set(10.5, wy, -2.5);
     rearWing.add(band);
   }
+
+  // Ground-floor structural columns & glass enclosure (with open entrance at z = -5.5..+0.5)
+  for (const cx of [3.1, 17.9]) {
+    for (const cz of [-13.0, -6.2, 1.2, 7.8]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, lobbyH, 0.55), sandstoneMat);
+      col.position.set(cx, lobbyH * 0.5, cz);
+      rearWing.add(col);
+    }
+  }
+  const clearGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x93c5fd,
+    roughness: 0.08,
+    metalness: 0.1,
+    transmission: 0.55,
+    transparent: true,
+    opacity: 0.42,
+  });
+  // East ground-floor glass flanking the centered entrance (z = -2.5)
+  const eastGlassNorth = new THREE.Mesh(new THREE.BoxGeometry(0.14, lobbyH, 7.6), clearGlassMat);
+  eastGlassNorth.position.set(18.2, lobbyH * 0.5, -9.6);
+  const eastGlassSouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, lobbyH, 7.6), clearGlassMat);
+  eastGlassSouth.position.set(18.2, lobbyH * 0.5, 4.6);
+  rearWing.add(eastGlassNorth, eastGlassSouth);
+  // North & South ground-floor glass walls
+  for (const wallZ of [-13.4, 8.4]) {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(15.2, lobbyH, 0.14), clearGlassMat);
+    sideGlass.position.set(10.5, lobbyH * 0.5, wallZ);
+    rearWing.add(sideGlass);
+  }
+
+  // Polished marble lobby floor
+  const marbleFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(15.4, 21.8),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.12 })
+  );
+  marbleFloor.rotation.x = -Math.PI / 2;
+  marbleFloor.position.set(10.5, 0.032, -2.5);
+  marbleFloor.receiveShadow = true;
+  rearWing.add(marbleFloor);
 
   // Rooftop penthouse lounge on top of rear wing
   const penthouse = new THREE.Mesh(new THREE.BoxGeometry(10, 2.4, 14), trimMat);
   penthouse.position.set(10.5, wingH + 1.2, -2.5);
   rearWing.add(penthouse);
 
-  // Grand Porte-Cochère / Lobby Entrance Canopy facing the curved driveway & parking
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 9.0), trimMat);
-  canopy.position.set(18.5, 4.1, 4.5);
+  // Grand Porte-Cochère / Lobby Entrance Canopy centered at z = -2.5 (aligned with Bay 4)
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 9.6), trimMat);
+  canopy.position.set(18.5, 5.2, -2.5);
   rearWing.add(canopy);
-  for (const pz of [0.6, 8.4]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 4.1, 12), sandstoneMat);
-    col.position.set(21.6, 2.05, pz);
+  for (const pz of [-6.8, 1.8]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 5.2, 12), sandstoneMat);
+    col.position.set(21.6, 2.6, pz);
     rearWing.add(col);
   }
-  const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 7.2), darkWindowMat);
-  lobbyGlass.position.set(18.25, 1.8, 4.5);
-  rearWing.add(lobbyGlass);
+
+  // Automatic Glass Sliding Gate shifted right to local x = 18.25, z = -2.5 (aligned with Bay 4 & Lobby)
+  const gateFrameGroup = new THREE.Group();
+  gateFrameGroup.position.set(18.25, 0, -2.5);
+  for (const fz of [-2.8, 2.8]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.4, 0.24), trimMat);
+    jamb.position.set(0, 2.2, fz);
+    gateFrameGroup.add(jamb);
+  }
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.45, 6.0), trimMat);
+  transom.position.set(0, 4.45, 0);
+  gateFrameGroup.add(transom);
+
+  const glassDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.2, 2.65), clearGlassMat);
+  glassDoorL.position.set(0, 2.1, -1.32);
+  const glassDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.2, 2.65), clearGlassMat);
+  glassDoorR.position.set(0, 2.1, 1.32);
+  gateFrameGroup.add(glassDoorL, glassDoorR);
+  rearWing.add(gateFrameGroup);
+
+  // Load & place optimized lobby.glb interior at true 1:1 human scale (6.2m ceiling)
+  const lobbyInteriorLight = new THREE.PointLight(0xffe6ba, 18, 32, 1.3);
+  lobbyInteriorLight.position.set(10.5, 5.4, -2.5);
+  rearWing.add(lobbyInteriorLight);
+
+  loadGLTF('./models/lobby.glb', { priority: 'normal' })
+    .then((gltf) => {
+      const lobby = gltf.scene.clone(true);
+      const wrap = new THREE.Group();
+      wrap.add(lobby);
+      // Orient the lobby entrance/revolving door side toward East (+X) facing the glass gate
+      lobby.rotation.y = Math.PI / 2;
+      wrap.updateMatrixWorld(true);
+
+      const b = new THREE.Box3().setFromObject(wrap);
+      const s = new THREE.Vector3();
+      b.getSize(s);
+      const scaleX = 14.8 / Math.max(0.1, s.x);
+      const scaleY = 6.2 / Math.max(0.1, s.y);
+      const scaleZ = 20.4 / Math.max(0.1, s.z);
+      const scale = Math.min(scaleX, scaleY, scaleZ);
+      lobby.scale.multiplyScalar(scale);
+
+      wrap.updateMatrixWorld(true);
+      const sb = new THREE.Box3().setFromObject(wrap);
+      const c = new THREE.Vector3();
+      sb.getCenter(c);
+      lobby.position.x -= c.x - 10.5;
+      lobby.position.z -= c.z + 2.5;
+      lobby.position.y -= sb.min.y - 0.04;
+
+      lobby.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          if ('envMapIntensity' in mat) mat.envMapIntensity = 1.25;
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+            const tex = mat[k];
+            if (tex) {
+              tex.anisotropy = 16;
+              tex.minFilter = THREE.LinearMipmapLinearFilter;
+              tex.magFilter = THREE.LinearFilter;
+              tex.needsUpdate = true;
+            }
+          }
+        }
+      });
+      rearWing.add(wrap);
+    })
+    .catch((err) => console.warn('[hotel.js] Failed to load lobby.glb:', err));
+
   group.add(rearWing);
 
   // Curved Side Road from z = -240 cross street (local z = +20, x = -10..0) -> Gate -> Parking Area
@@ -490,25 +602,45 @@ export function createHotelLandmark(scene) {
       .catch(() => {});
   });
 
-  // Glowing check-in ring in front of Hotel Maehan lobby entrance door
+  // Glowing check-in ring at the Glass Gate AND Reception Desk inside lobby
   const checkInMarker = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1.35, 28),
     new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
   );
   checkInMarker.rotation.x = -Math.PI / 2;
-  checkInMarker.position.set(19.6, 0.04, 4.5);
+  checkInMarker.position.set(19.6, 0.04, -2.5);
   checkInMarker.visible = false;
   group.add(checkInMarker);
+
+  const receptionMarker = new THREE.Mesh(
+    new THREE.RingGeometry(0.95, 1.35, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+  );
+  receptionMarker.rotation.x = -Math.PI / 2;
+  receptionMarker.position.set(7.5, 0.05, -2.5);
+  receptionMarker.visible = false;
+  group.add(receptionMarker);
+
+  let doorOpenT = 0;
 
   return {
     group,
     setCheckInVisible(visible) {
       checkInMarker.visible = Boolean(visible);
+      receptionMarker.visible = Boolean(visible);
+    },
+    update(dt, playerX, playerZ) {
+      const gateDist = Math.hypot(playerX - (HOTEL_X + 18.25), playerZ - (HOTEL_Z - 2.5));
+      const targetOpen = gateDist < 6.5 ? 1 : 0;
+      doorOpenT += (targetOpen - doorOpenT) * Math.min(1, dt * 6);
+      glassDoorL.position.z = -1.32 - doorOpenT * 1.85;
+      glassDoorR.position.z = 1.32 + doorOpenT * 1.85;
     },
     setNightMode(isNight) {
       const night = Boolean(isNight);
       entranceLight.intensity = night ? 16 : 2;
       lobbyLight.intensity = night ? 14 : 2;
+      lobbyInteriorLight.intensity = night ? 16 : 6;
       parkingLight.intensity = night ? 12 : 2;
       blueSignLight.intensity = night ? 14 : 0;
       signMat.emissiveIntensity = night ? 2.6 : 0.35;

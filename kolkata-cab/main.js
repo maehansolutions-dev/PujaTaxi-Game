@@ -702,7 +702,10 @@ function syncPlayerModeUI() {
   if (controls.boardPrompt) {
     if (state.mode === 'human') {
       if (state.arrivedAtHotel && !state.sunriseDone) {
-        controls.boardPrompt.innerHTML = 'Walk to the glowing <b>Hotel Maehan</b> front door to check in';
+        const insideLobby = state.humanX <= HOTEL_X + 17.8;
+        controls.boardPrompt.innerHTML = insideLobby
+          ? 'Walk to the <b>Reception</b> inside the lobby to check in'
+          : 'Walk through the glass gate of <b>Hotel Maehan</b> into the lobby';
         controls.boardPrompt.hidden = false;
         document.querySelector('.companion-actions')?.classList.add('shifted');
       } else {
@@ -929,14 +932,14 @@ function update(dt) {
   } else if (state.mode === 'human' && !state.introActive) {
     updateHuman(dt);
     if (state.arrivedAtHotel && !state.sunriseDone) {
-      const doorDist = Math.hypot(state.humanX - (HOTEL_X + 19.6), state.humanZ - (HOTEL_Z + 4.5));
-      if (doorDist <= 3.6) {
+      const receptionDist = Math.hypot(state.humanX - (HOTEL_X + 7.5), state.humanZ - (HOTEL_Z - 2.5));
+      if (receptionDist <= 3.6) {
         state.mode = 'sunrise';
         state.sunriseTimer = 0;
         state.sunriseDayApplied = false;
         hotelLandmark?.setCheckInVisible(false);
         syncPlayerModeUI();
-        showToast('NIGHT 0 COMPLETE · SUNRISE', 'Watching the sun rise among the trees...');
+        showToast('CHECKED IN AT RECEPTION · SUNRISE', 'Night 0 complete — watching the sun rise among the trees...');
       }
     }
   } else if (state.mode === 'boarding') {
@@ -1052,6 +1055,38 @@ function update(dt) {
   state.z = resolved.z;
   state.heading = resolved.heading;
   state.speed = resolved.speed;
+
+  // Hard physical collision between player's taxi and all street traffic vehicles
+  if (state.mode === 'taxi') {
+    const allTraffic = [
+      ...(autoTraffic?.getPositions?.() || []),
+      ...(jettaTraffic?.getPositions?.() || []),
+      ...(taxiTraffic?.getPositions?.() || []),
+      ...(busTraffic?.getPositions?.() || []),
+    ];
+    for (const v of allTraffic) {
+      const dx = state.lateral - v.x;
+      const dz = state.z - v.z;
+      const minX = 1.95;
+      const minZ = 2.35 + (v.halfLen ?? 2.25);
+      if (Math.abs(dx) < minX && Math.abs(dz) < minZ) {
+        const pushX = minX - Math.abs(dx);
+        const pushZ = minZ - Math.abs(dz);
+        if (pushX < pushZ) {
+          state.lateral += (dx >= 0 ? 1 : -1) * pushX;
+        } else {
+          state.z += (dz >= 0 ? 1 : -1) * pushZ;
+        }
+        state.speed = 0;
+        const nowSec = performance.now() * 0.001;
+        if (!state.lastTrafficBumpHorn || nowSec - state.lastTrafficBumpHorn > 1.4) {
+          state.lastTrafficBumpHorn = nowSec;
+          traffic.honk();
+        }
+      }
+    }
+  }
+
   state.distance += Math.abs(moveStep);
 
   const motionScale = Math.min(1, Math.abs(state.speed) / 25);
@@ -1085,13 +1120,18 @@ function update(dt) {
   const focusHeading = state.mode === 'taxi' ? state.heading : state.humanYaw;
   openWorld?.update(focusX, focusZ, dt);
   const trafficFocusSpeed = state.mode === 'taxi' ? state.speed : 0;
-  autoTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, trafficHorn);
-  jettaTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
-  taxiTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
-  busTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn);
+  const autoPos = autoTraffic?.getPositions?.() || [];
+  const jettaPos = jettaTraffic?.getPositions?.() || [];
+  const taxiPosList = taxiTraffic?.getPositions?.() || [];
+  const busPos = busTraffic?.getPositions?.() || [];
+  autoTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, trafficHorn, [...jettaPos, ...taxiPosList, ...busPos]);
+  jettaTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn, [...autoPos, ...taxiPosList, ...busPos]);
+  taxiTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn, [...autoPos, ...jettaPos, ...busPos]);
+  busTraffic?.update(focusX, focusZ, trafficFocusSpeed, dt, isNight, trafficHorn, [...autoPos, ...jettaPos, ...taxiPosList]);
   pedestrians?.update(focusZ, dt);
   collegeStreet?.update?.(dt, performance.now() * 0.001);
   howrahBridge?.update?.(dt, performance.now() * 0.001);
+  hotelLandmark?.update?.(dt, focusX, focusZ);
   passengers.update(state.lateral, state.z, state.speed, dt);
   companion.update({
     dt,

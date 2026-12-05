@@ -277,7 +277,7 @@ function createBusUnit(
     setTemplate(srcScene) {
       attachNormalized(srcScene);
     },
-    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, isNight = true, allUnits = [], onHorn) {
+    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, isNight = true, allUnits = [], onHorn, externalVehicles = []) {
       if (!initialized) {
         busZ = taxiZ + initialRelZ;
         initialized = true;
@@ -289,29 +289,44 @@ function createBusUnit(
       const time = nowSec + phase;
       let targetSpeed = cruiseSpeedKmh + Math.sin(time * 0.6) * 3.0;
 
-      for (const other of allUnits) {
-        if (other === this || other.oncoming !== oncoming) continue;
-        if (Math.abs(other.laneX - laneX) > 1.6) continue;
-        const otherZ = other.getZ();
+      const checkObstacle = (otherX, otherZ, otherHalfLen = 2.25) => {
+        const otherLocalX = otherX - roadCenterX(otherZ);
+        if (Math.abs(otherLocalX - currentX) > 2.55) return;
         const gap = oncoming ? otherZ - busZ : busZ - otherZ;
-        if (gap > 0 && gap < 16.5) {
-          targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * 0.35);
-          break;
+        const minGap = 4.2 + otherHalfLen + 1.5;
+        if (gap > -0.5 && gap <= minGap) {
+          targetSpeed = 0;
+          currentSpeed = 0;
+          if (nowSec - lastHornAt > 2.8) {
+            onHorn?.();
+            lastHornAt = nowSec;
+          }
+        } else if (gap > minGap && gap < minGap + 10.0) {
+          targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gap - minGap) / 10.0));
         }
+      };
+
+      for (const other of allUnits) {
+        if (other === this) continue;
+        checkObstacle(roadCenterX(other.getZ()) + other.laneX, other.getZ(), 4.2);
+      }
+      for (const ext of externalVehicles) {
+        checkObstacle(ext.x, ext.z, ext.halfLen ?? 2.25);
       }
 
       // Stop and blow horn if the player's taxi blocks this bus
       const localTaxiX = taxiLateral - roadCenterX(taxiZ);
       const lateralBlocked = Math.abs(currentX - localTaxiX) < 2.65;
       const gapToTaxi = oncoming ? taxiZ - busZ : busZ - taxiZ;
-      if (lateralBlocked && gapToTaxi > -2.5 && gapToTaxi < 10.8) {
+      if (lateralBlocked && gapToTaxi > -1.0 && gapToTaxi < 8.4) {
         targetSpeed = 0;
+        currentSpeed = 0;
         if (nowSec - lastHornAt > 2.8) {
           onHorn?.();
           lastHornAt = nowSec;
         }
-      } else if (lateralBlocked && gapToTaxi >= 10.8 && gapToTaxi < 20.0) {
-        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * 0.35);
+      } else if (lateralBlocked && gapToTaxi >= 8.4 && gapToTaxi < 19.0) {
+        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gapToTaxi - 8.4) / 10.6));
       }
 
       currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * (targetSpeed === 0 ? 7.0 : 2.8));
@@ -415,7 +430,7 @@ export function createBusTraffic(
   });
 
   return {
-    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight = true, onHorn) {
+    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight = true, onHorn, externalVehicles = []) {
       if (pendingModelIndex < pendingModelBuilds.length) {
         const [unit, template] = pendingModelBuilds[pendingModelIndex++];
         unit.setTemplate(template);
@@ -424,13 +439,13 @@ export function createBusTraffic(
       for (const u of units) {
         u.group.visible = Math.abs(taxiLateral - roadCenterX(taxiZ)) <= 13;
         if (!u.group.visible) continue;
-        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight, units, onHorn);
+        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight, units, onHorn, externalVehicles);
       }
     },
     getPositions() {
       return units
         .filter((u) => u.group.visible)
-        .map((u) => ({ x: u.group.position.x, z: u.group.position.z }));
+        .map((u) => ({ x: u.group.position.x, z: u.group.position.z, halfLen: 4.2 }));
     },
   };
 }

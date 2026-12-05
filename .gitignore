@@ -7,8 +7,9 @@ kolkata-cab/models/victoria.glb
 kolkata-cab/models/victoria_memorial.glb
 kolkata-cab/models/taxi.glb
 
-# Local screen recordings & test media
-kolkata-cab/sample/
+# Local screen recordings & test media (keep Airplaneflying.mp4 for intro)
+kolkata-cab/sample/*
+!kolkata-cab/sample/Airplaneflying.mp4
 
 # Dependencies & OS/editor artifacts
 node_modules/
