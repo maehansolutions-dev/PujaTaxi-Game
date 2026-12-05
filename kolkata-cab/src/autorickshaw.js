@@ -254,7 +254,7 @@ function createAutoUnit(
     setTemplate(srcScene) {
       attachNormalized(srcScene);
     },
-    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, onHorn) {
+    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, onHorn, externalVehicles = []) {
       if (!initialized) {
         autoZ = taxiZ + initialRelZ;
         initialized = true;
@@ -264,19 +264,38 @@ function createAutoUnit(
       const time = nowSec + phase;
       let targetSpeed = cruiseSpeedKmh + Math.sin(time * 0.85) * 4;
 
-      // Stop and blow horn if the player's taxi blocks this lane
+      // Stop and blow horn if any other vehicle or the player's taxi blocks this lane
       let targetX = laneX + Math.sin(time * 0.9) * 0.14;
+      for (const ext of externalVehicles) {
+        const otherLocalX = ext.x - roadCenterX(ext.z);
+        if (Math.abs(otherLocalX - currentX) > 2.1) continue;
+        const gap = oncoming ? ext.z - autoZ : autoZ - ext.z;
+        const minGap = 1.65 + (ext.halfLen ?? 2.25) + 1.3;
+        if (gap > -0.5 && gap <= minGap) {
+          targetSpeed = 0;
+          currentSpeed = 0;
+          if (nowSec - lastHornAt > 2.6) {
+            onHorn?.();
+            lastHornAt = nowSec;
+          }
+          break;
+        } else if (gap > minGap && gap < minGap + 8.0) {
+          targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gap - minGap) / 8.0));
+        }
+      }
+
       const localTaxiX = taxiLateral - roadCenterX(taxiZ);
       const lateralBlocked = Math.abs(currentX - localTaxiX) < 2.15;
       const gapToTaxi = oncoming ? taxiZ - autoZ : autoZ - taxiZ;
-      if (lateralBlocked && gapToTaxi > -1.8 && gapToTaxi < 6.8) {
+      if (lateralBlocked && gapToTaxi > -1.0 && gapToTaxi < 5.6) {
         targetSpeed = 0;
+        currentSpeed = 0;
         if (nowSec - lastHornAt > 2.6) {
           onHorn?.();
           lastHornAt = nowSec;
         }
-      } else if (lateralBlocked && gapToTaxi >= 6.8 && gapToTaxi < 15.0) {
-        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * 0.35);
+      } else if (lateralBlocked && gapToTaxi >= 5.6 && gapToTaxi < 14.5) {
+        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gapToTaxi - 5.6) / 8.9));
       }
 
       currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * (targetSpeed === 0 ? 7.5 : 3.2));
@@ -364,7 +383,7 @@ export function createAutoTraffic(
     }).catch(() => {});
 
   return {
-    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, onHorn) {
+    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, onHorn, externalVehicles = []) {
       if (pendingModelIndex < pendingModelBuilds.length) {
         const [unit, template] = pendingModelBuilds[pendingModelIndex++];
         unit.setTemplate(template);
@@ -373,13 +392,13 @@ export function createAutoTraffic(
       for (const u of units) {
         u.group.visible = Math.abs(taxiLateral - roadCenterX(taxiZ)) <= 13;
         if (!u.group.visible) continue;
-        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, onHorn);
+        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, onHorn, externalVehicles);
       }
     },
     getPositions() {
       return units
         .filter((u) => u.group.visible)
-        .map((u) => ({ x: u.group.position.x, z: u.group.position.z }));
+        .map((u) => ({ x: u.group.position.x, z: u.group.position.z, halfLen: 1.65 }));
     },
   };
 }

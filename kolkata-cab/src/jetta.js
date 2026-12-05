@@ -287,7 +287,7 @@ function createJettaUnit(
     setTemplate(srcScene) {
       attachNormalized(srcScene);
     },
-    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, isNight = true, allUnits = [], onHorn) {
+    update(taxiLateral, taxiZ, _taxiSpeedKmh, dt, isNight = true, allUnits = [], onHorn, externalVehicles = []) {
       if (!initialized) {
         carZ = taxiZ + initialRelZ;
         initialized = true;
@@ -299,30 +299,46 @@ function createJettaUnit(
       const time = nowSec + phase;
       let targetSpeed = cruiseSpeedKmh + Math.sin(time * 0.75) * 4.5;
 
-      // Maintain safe spacing behind a vehicle ahead in the same travel direction & lane
-      for (const other of allUnits) {
-        if (other === this || other.oncoming !== oncoming) continue;
-        if (Math.abs(other.laneX - laneX) > 1.3) continue;
-        const otherZ = other.getZ();
+      // Maintain safe spacing behind any vehicle ahead (same pool OR other traffic pools)
+      const selfWorldX = roadCenterX(carZ) + currentX;
+      const checkObstacle = (otherX, otherZ, otherHalfLen = 2.25) => {
+        const otherLocalX = otherX - roadCenterX(otherZ);
+        if (Math.abs(otherLocalX - currentX) > 2.25) return;
         const gap = oncoming ? otherZ - carZ : carZ - otherZ;
-        if (gap > 0 && gap < 10.5) {
-          targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * 0.35);
-          break;
+        const minGap = 2.25 + otherHalfLen + 1.4;
+        if (gap > -0.5 && gap <= minGap) {
+          targetSpeed = 0;
+          currentSpeed = 0;
+          if (nowSec - lastHornAt > 2.4) {
+            onHorn?.();
+            lastHornAt = nowSec;
+          }
+        } else if (gap > minGap && gap < minGap + 9.0) {
+          targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gap - minGap) / 9.0));
         }
+      };
+
+      for (const other of allUnits) {
+        if (other === this) continue;
+        checkObstacle(roadCenterX(other.getZ()) + other.laneX, other.getZ(), 2.25);
+      }
+      for (const ext of externalVehicles) {
+        checkObstacle(ext.x, ext.z, ext.halfLen ?? 2.25);
       }
 
-      // Stop and blow horn if the player's taxi blocks this Jetta
+      // Stop and blow horn if the player's taxi blocks this vehicle
       const localTaxiX = taxiLateral - roadCenterX(taxiZ);
       const lateralBlocked = Math.abs(currentX - localTaxiX) < 2.35;
       const gapToTaxi = oncoming ? taxiZ - carZ : carZ - taxiZ;
-      if (lateralBlocked && gapToTaxi > -2.0 && gapToTaxi < 8.4) {
+      if (lateralBlocked && gapToTaxi > -1.0 && gapToTaxi < 6.4) {
         targetSpeed = 0;
+        currentSpeed = 0;
         if (nowSec - lastHornAt > 2.4) {
           onHorn?.();
           lastHornAt = nowSec;
         }
-      } else if (lateralBlocked && gapToTaxi >= 8.4 && gapToTaxi < 17.5) {
-        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * 0.35);
+      } else if (lateralBlocked && gapToTaxi >= 6.4 && gapToTaxi < 16.5) {
+        targetSpeed = Math.min(targetSpeed, cruiseSpeedKmh * ((gapToTaxi - 6.4) / 10.1));
       }
 
       currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * (targetSpeed === 0 ? 7.5 : 3.2));
@@ -422,7 +438,7 @@ export function createJettaTraffic(
     });
 
   return {
-    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight = true, onHorn) {
+    update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight = true, onHorn, externalVehicles = []) {
       if (pendingModelIndex < pendingModelBuilds.length) {
         const [unit, template] = pendingModelBuilds[pendingModelIndex++];
         unit.setTemplate(template);
@@ -431,13 +447,13 @@ export function createJettaTraffic(
       for (const u of units) {
         u.group.visible = Math.abs(taxiLateral - roadCenterX(taxiZ)) <= 13;
         if (!u.group.visible) continue;
-        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight, units, onHorn);
+        u.update(taxiLateral, taxiZ, taxiSpeedKmh, dt, isNight, units, onHorn, externalVehicles);
       }
     },
     getPositions() {
       return units
         .filter((u) => u.group.visible)
-        .map((u) => ({ x: u.group.position.x, z: u.group.position.z }));
+        .map((u) => ({ x: u.group.position.x, z: u.group.position.z, halfLen: 2.25 }));
     },
   };
 }
