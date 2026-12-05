@@ -373,7 +373,7 @@
 import * as THREE from 'three';
 import { DEFAULT_BUILDING_MODELS } from './buildings.js';
 import { DEFAULT_TREE_MODELS, normalizeTreeModel } from './trees.js';
-import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_X, HOTEL_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_X, HOTEL_Z, MALL_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 const INTERSECTION_SPACING = ROAD_BLOCK_SPACING;
@@ -637,6 +637,7 @@ export function createOpenWorldNetwork(scene, config) {
   const isCollegeOpening = (wx, wz) => Math.abs(wx - COLLEGE_STREET_X) <= COLLEGE_STREET_WIDTH / 2 + 4 && Math.abs(wz - COLLEGE_TURN_Z) <= 14;
   const inEdenZone = (wx, wz) => wx >= 24 && wx <= 142 && wz <= EDEN_Z + 46 && wz >= EDEN_Z - 46;
   const inHotelZone = (wx, wz) => wx >= 24 && wx <= 92 && wz <= -234 && wz >= -282;
+  const inMallZone = (wx, wz) => wx >= -10 && wx <= 60 && wz <= MALL_Z + 26 && wz >= MALL_Z - 26;
   const inAirportZone = (wx, wz) => wx >= AIRPORT_MIN_X && wx <= AIRPORT_MAX_X && wz >= AIRPORT_MIN_Z && wz <= AIRPORT_MAX_Z;
   for (let i = -5; i <= 3; i++) {
     const z = i * INTERSECTION_SPACING;
@@ -705,6 +706,7 @@ export function createOpenWorldNetwork(scene, config) {
     for (let dx = -104; dx <= 104; dx += 13) {
       const dash = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.018, 0.12), laneDashMat);
       dash.position.set(dx, 0.014, -ALLEY_SPACING);
+      if (dx > 0) dash.userData.isEastAlley = true;
       nodeGroup.add(dash);
     }
 
@@ -725,6 +727,7 @@ export function createOpenWorldNetwork(scene, config) {
               inCollegeZone(wx, wz) ||
               inEdenZone(wx, wz) ||
               inHotelZone(wx, wz) ||
+              inMallZone(wx, wz) ||
               inAirportZone(wx, wz) ||
               (sideZ === -1 && (isVictoriaOpening(wx, z + roadOffset) || isCollegeOpening(wx, z + roadOffset)))
             ) continue;
@@ -773,13 +776,23 @@ export function createOpenWorldNetwork(scene, config) {
     const clipCollegeAlley = i <= -1 && i >= -4;
     const alleyLeftX = clipCollegeAlley ? -46 : -ALLEY_LENGTH / 2;
     const alleyRightX = clipVictoriaAlley ? 12 : ALLEY_LENGTH / 2;
-    const alleyDrawLen = alleyRightX - alleyLeftX;
-    const alleyOffsetX = (alleyLeftX + alleyRightX) / 2;
-    const alley = new THREE.Mesh(new THREE.PlaneGeometry(alleyDrawLen, ALLEY_WIDTH), alleyMat);
-    alley.rotation.x = -Math.PI / 2;
-    alley.position.set(alleyOffsetX, 0.007, -ALLEY_SPACING);
-    alley.receiveShadow = true;
-    nodeGroup.add(alley);
+    const alleyWestLen = Math.max(0, -alleyLeftX);
+    if (alleyWestLen > 0.5) {
+      const alleyWest = new THREE.Mesh(new THREE.PlaneGeometry(alleyWestLen, ALLEY_WIDTH), alleyMat);
+      alleyWest.rotation.x = -Math.PI / 2;
+      alleyWest.position.set(alleyLeftX + alleyWestLen / 2, 0.007, -ALLEY_SPACING);
+      alleyWest.receiveShadow = true;
+      nodeGroup.add(alleyWest);
+    }
+    const alleyEastLen = Math.max(0, alleyRightX);
+    if (alleyEastLen > 0.5) {
+      const alleyEast = new THREE.Mesh(new THREE.PlaneGeometry(alleyEastLen, ALLEY_WIDTH), alleyMat);
+      alleyEast.rotation.x = -Math.PI / 2;
+      alleyEast.position.set(alleyEastLen / 2, 0.007, -ALLEY_SPACING);
+      alleyEast.receiveShadow = true;
+      alleyEast.userData.isEastAlley = true;
+      nodeGroup.add(alleyEast);
+    }
 
     const alleyWingLen = ALLEY_LENGTH / 2 - aveEdge;
     const alleyWingCenter = aveEdge + alleyWingLen / 2;
@@ -963,6 +976,9 @@ export function createOpenWorldNetwork(scene, config) {
     // Hotel Maehan curved driveway & parking area (east of Netaji Statue crossing z = -240)
     if (x >= 32 && x <= 86 && z <= -234 && z >= -280) return true;
 
+    // Shopping Mall curved side road & rear parking area (east of St. Paul's z = -520)
+    if (x >= -15 && x <= 54 && z <= -496 && z >= -544) return true;
+
     return false;
   }
 
@@ -1054,9 +1070,14 @@ export function createOpenWorldNetwork(scene, config) {
           Math.abs(n.z - (-480)) < 14 ||
           Math.abs(n.z - (-560)) < 14 ||
           (n.z <= GANGA_NORTH_BANK_Z + 10 && n.z >= GANGA_NORTH_BANK_Z - 75);
+        const overlapsEastMall = Math.abs(n.z - (-480)) < 14;
         for (const child of n.nodeGroup.children) {
           if (child.position.x < -14) {
             child.visible = !overlapsWestLandmark;
+          } else if (overlapsEastMall && (child.userData.isEastAlley || child.position.x > 8)) {
+            child.visible = false;
+          } else if (child.userData.isEastAlley || child.position.x > 8) {
+            child.visible = true;
           }
         }
 
