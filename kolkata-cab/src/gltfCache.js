@@ -5,7 +5,7 @@ const loader = new GLTFLoader();
 const cache = new Map();
 const loadQueue = [];
 let loadingCount = 0;
-const MAX_CONCURRENT_LOADS = 2;
+const MAX_CONCURRENT_LOADS = 4;
 
 function enhanceModelTextures(scene, anisotropy = 16) {
   const seen = new Set();

@@ -35,6 +35,9 @@ import {
   COLLEGE_CURVE_START_Z,
   COLLEGE_MERGE_Z,
   COLLEGE_STREET_X,
+  COLLEGE_TURN_Z,
+  HOTEL_X,
+  HOTEL_Z,
   HOWRAH_BRIDGE_END_Z,
   HOWRAH_BRIDGE_START_Z,
   NETAJI_CROSSING_Z,
@@ -243,6 +246,11 @@ const state = {
   mode: 'human', // 'human' | 'boarding' | 'exiting' | 'taxi'
   hasBoardedAirportTaxi: false,
   partnerBoarded: false,
+  arrivedAtHotel: false,
+  sunriseTimer: 0,
+  sunriseDayApplied: false,
+  sunriseDone: false,
+  dayCount: 0,
   chosenTaxiLabel: AIRPORT_TAXI_BAYS[0].label,
   humanX: AIRPORT_ENTRANCE_X,
   humanY: 4.2,
@@ -273,7 +281,11 @@ const state = {
   autoPhase: 'route',
   autoTimer: 0,
   passiveCoinTimer: 0,
+  taxiMeterTimer: 0,
   vendorCooldown: 0,
+  introActive: false,
+  introElapsed: 0,
+  introCompiled: false,
 };
 const keys = new Set();
 const $ = (id) => document.getElementById(id);
@@ -318,7 +330,30 @@ const controls = {
   closeBigMap: $('closeBigMap'),
   brake: document.querySelector('.brake'),
   accelerator: document.querySelector('.accelerator'),
+  introOverlay: $('introOverlay'),
+  introVideo: $('introVideo'),
+  introStatusText: $('introStatusText'),
+  skipIntroBtn: $('skipIntroBtn'),
 };
+
+state.introActive = Boolean(controls.introOverlay && controls.introVideo);
+
+function finishIntro() {
+  if (!state.introActive) return;
+  state.introActive = false;
+  try { controls.introVideo?.pause(); } catch {}
+  if (controls.introOverlay) {
+    controls.introOverlay.classList.add('is-fading');
+    setTimeout(() => {
+      if (controls.introOverlay) controls.introOverlay.hidden = true;
+    }, 560);
+  }
+  showToast('NIGHT 0 · KOLKATA AIRPORT (CCU)', 'Head right down the ramp to Taxi Parking & board any of the 7 taxis (Ctrl+B)');
+}
+
+controls.introVideo?.addEventListener('ended', finishIntro);
+controls.introVideo?.addEventListener('error', finishIntro);
+controls.skipIntroBtn?.addEventListener('click', finishIntro);
 
 function showToast(title, message) {
   if (!controls.toast) return;
@@ -348,7 +383,7 @@ function showCompanionBubble({ speaker, text }) {
 
 const companion = createCompanionSystem(scene, { onSpeak: showCompanionBubble });
 const dancingDadu = createDancingDadu(scene, { x: -10.3, z: -6.0, y: 0.14 });
-const playerAvatar = createPlayerAvatar(scene);
+const playerAvatar = createPlayerAvatar(scene, { deferMs: 0 });
 const hud = createHud(CONFIG);
 const traffic = createTrafficSystem(scene, CONFIG, (event, data) => {
   if (event === 'wanted' || event === 'wantedReset') {
@@ -387,7 +422,7 @@ function getVehicleElevationY(x, z) {
 
 function buildTourRoute() {
   const route = [
-    // Leg 1: Exit Taxi Parking -> Climb South Ramp onto Widened Bridge (Left Side) -> Curve Right -> Join Main Road -> Victoria Memorial
+    // Leg 1: Exit Airport Taxi Parking -> Climb South Ramp onto Bridge -> Curve Right -> Join Main Road
     { x: -16.5, z: 65.5, maxSpeed: 26, indicator: null },
     { x: getFlyoverCenterX(64) - 2.6, z: 64.5, maxSpeed: 30, indicator: 'left' },
     { x: getFlyoverCenterX(54) - 2.6, z: 54, maxSpeed: 38, indicator: null },
@@ -398,65 +433,43 @@ function buildTourRoute() {
     { x: getFlyoverCenterX(-20) - 2.6, z: -20, maxSpeed: 42, indicator: null },
     { x: getFlyoverCenterX(-34) - 2.6, z: -34, maxSpeed: 48, indicator: 'right' },
     { x: getFlyoverCenterX(-48), z: -48, maxSpeed: 64, indicator: null },
-    { x: -3.2, z: -56, maxSpeed: 86, indicator: null },
-    { x: -3.2, z: VICTORIA_TURN_Z + 8.5, maxSpeed: 48, indicator: 'right' },
-    { x: -1.0, z: VICTORIA_TURN_Z + 1.8, maxSpeed: 38, indicator: 'right' },
-    { x: 4.5, z: VICTORIA_TURN_Z, maxSpeed: 54, indicator: null },
-    { x: VICTORIA_ROAD_X - 12, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
-    { x: VICTORIA_ROAD_X - 3, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'left' },
-    { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 8.5, maxSpeed: 48, indicator: 'left' },
-    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 18, maxSpeed: 82, indicator: null },
-    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 1.5, maxSpeed: 0, indicator: null, action: 'victoriaReverse' },
+    { x: -3.2, z: -56, maxSpeed: 76, indicator: null },
 
-    // Leg 2: Return South down Victoria Road -> Cross Street West -> College Street
-    { x: VICTORIA_ROAD_X, z: VICTORIA_PLAZA_Z + 22, maxSpeed: 68, indicator: null },
-    { x: VICTORIA_ROAD_X, z: VICTORIA_TURN_Z - 9, maxSpeed: 48, indicator: 'right' },
-    { x: VICTORIA_ROAD_X - 2, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'right' },
-    { x: VICTORIA_ROAD_X - 10, z: VICTORIA_TURN_Z, maxSpeed: 64, indicator: null },
-    { x: 10, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
-    { x: -10, z: VICTORIA_TURN_Z, maxSpeed: 86, indicator: null },
-    { x: COLLEGE_STREET_X + 12, z: VICTORIA_TURN_Z, maxSpeed: 64, indicator: 'right' },
-    { x: COLLEGE_STREET_X + 2.5, z: VICTORIA_TURN_Z - 1.8, maxSpeed: 38, indicator: 'right' },
-    { x: COLLEGE_STREET_X, z: VICTORIA_TURN_Z - 9, maxSpeed: 54, indicator: null },
+    // Leg 2: Skip Victoria Road -> Turn Left at z = -80 directly onto College Street
+    { x: -3.2, z: COLLEGE_TURN_Z + 8.5, maxSpeed: 46, indicator: 'left' },
+    { x: -10.0, z: COLLEGE_TURN_Z, maxSpeed: 40, indicator: null },
+    { x: COLLEGE_STREET_X + 12, z: COLLEGE_TURN_Z, maxSpeed: 64, indicator: 'right' },
+    { x: COLLEGE_STREET_X + 2.5, z: COLLEGE_TURN_Z - 1.8, maxSpeed: 38, indicator: 'right' },
+    { x: COLLEGE_STREET_X, z: COLLEGE_TURN_Z - 9, maxSpeed: 54, indicator: null },
   ];
 
-  // Leg 3: Explore College Street straight section (-100 to -310), stopping at Presidency University (-282) for partner pickup
+  // Leg 3: College Street northbound -> Stop in front of Presidency University (-282) where partner waits with suitcase
   for (let z = -110; z >= -260; z -= 25) {
     route.push({ x: COLLEGE_STREET_X, z, maxSpeed: 84, indicator: null });
   }
   route.push({ x: COLLEGE_STREET_X - 2.6, z: -282, maxSpeed: 0, indicator: 'left', action: 'presidencyPickup' });
   route.push({ x: COLLEGE_STREET_X, z: -310, maxSpeed: 76, indicator: null });
 
-  // Leg 4: Follow College Street curve smoothly into the main road's left lane beside the sidewalk (-328 to -420)
+  // Leg 4: College Street curve onto the main road (-328 to -420)
   for (let z = COLLEGE_CURVE_START_Z - 18; z >= COLLEGE_MERGE_Z; z -= 18) {
     route.push({ x: collegeStreetCenterX(z), z, maxSpeed: 74, indicator: null });
   }
 
-  // Leg 5: Cross at z = -400 intersection (median gap) onto +Z left lane and drive to Netaji Statue (z = -240)
-  route.push({ x: roadCenterX(-404) - 4.0, z: -404, maxSpeed: 46, indicator: 'right' });
-  route.push({ x: roadCenterX(-400) + 4.0, z: -400, maxSpeed: 42, indicator: 'right' });
+  // Leg 5: U-turn where the divider ends at z = -400 onto southbound east lane -> Hotel Maehan side road (z = -240)
+  route.push({ x: roadCenterX(-404) - 4.0, z: -404, maxSpeed: 42, indicator: 'right' });
+  route.push({ x: roadCenterX(-400) + 4.2, z: -400, maxSpeed: 38, indicator: 'right' });
   for (let z = -380; z <= -260; z += 24) {
-    route.push({ x: roadCenterX(z) + 3.8, z, maxSpeed: 84, indicator: null });
-  }
-  // Smooth loop around Netaji Statue at z = -240 so statue sits on the right as we head north
-  const nx = roadCenterX(NETAJI_CROSSING_Z);
-  route.push({ x: nx + 4.8, z: NETAJI_CROSSING_Z - 6, maxSpeed: 48, indicator: 'left' });
-  route.push({ x: nx + 4.8, z: NETAJI_CROSSING_Z + 4.5, maxSpeed: 40, indicator: 'left' });
-  route.push({ x: nx - 4.2, z: NETAJI_CROSSING_Z + 4.5, maxSpeed: 40, indicator: 'left' });
-  route.push({ x: nx - 4.2, z: NETAJI_CROSSING_Z - 12, maxSpeed: 54, indicator: null });
-
-  // Leg 6: Main road northbound past St. Paul's Cathedral (left) and across Howrah Bridge (-595 to -905)
-  for (let z = -270; z >= HOWRAH_BRIDGE_END_Z - 20; z -= 26) {
-    route.push({ x: roadCenterX(z) - 3.6, z, maxSpeed: 86, indicator: null });
+    route.push({ x: roadCenterX(z) + 4.0, z, maxSpeed: 82, indicator: null });
   }
 
-  // Leg 7: U-turn at cross street just past Howrah Bridge (z = -960) and pull over before bridge starts
-  const ux = roadCenterX(-960);
-  route.push({ x: ux - 3.8, z: -954, maxSpeed: 48, indicator: 'right' });
-  route.push({ x: ux + 4.8, z: -960, maxSpeed: 40, indicator: 'right' });
-  route.push({ x: ux + 5.8, z: -948, maxSpeed: 48, indicator: null });
-  route.push({ x: roadCenterX(-928) + 6.2, z: -928, maxSpeed: 64, indicator: null });
-  route.push({ x: roadCenterX(-914) + 6.6, z: -914, maxSpeed: 0, indicator: null });
+  // Leg 6: Turn left at z = -240 onto Hotel Maehan side road -> Curved driveway -> Entrance Gate -> Parking Bay 4
+  route.push({ x: roadCenterX(-242) + 6.5, z: -242, maxSpeed: 34, indicator: 'left' });
+  route.push({ x: HOTEL_X + 4, z: HOTEL_Z + 19.2, maxSpeed: 32, indicator: null });
+  route.push({ x: HOTEL_X + 16, z: HOTEL_Z + 15.5, maxSpeed: 28, indicator: null });
+  route.push({ x: HOTEL_X + 23, z: HOTEL_Z + 7.5, maxSpeed: 24, indicator: null });
+  route.push({ x: HOTEL_X + 25.5, z: HOTEL_Z - 1.75, maxSpeed: 18, indicator: 'right' });
+  route.push({ x: HOTEL_X + 33.4, z: HOTEL_Z - 1.75, maxSpeed: 0, indicator: null });
+
   return route;
 }
 
@@ -492,7 +505,7 @@ function setAutoDrive(enabled, { fromStart = false } = {}) {
     state.autoWaypointIndex = bestIdx;
     state.indicator = TOUR_ROUTE[bestIdx]?.indicator ?? null;
     setTaxiIndicators(taxi, state.indicator);
-    showToast('AUTO-TOUR ENGAGED', 'Victoria → College St → Netaji → St. Paul\'s → Howrah Bridge');
+    showToast('AUTO-TOUR ENGAGED', 'Airport → College St (Presidency) → U-Turn → Hotel Maehan (Bay 4)');
   } else {
     state.autoPhase = 'route';
     state.autoTimer = 0;
@@ -509,15 +522,15 @@ function setAutoDrive(enabled, { fromStart = false } = {}) {
 function computeAutoDriveControl(dt) {
   if (state.autoPhase === 'presidencyPickup') {
     state.autoTimer += dt;
-    if (state.autoTimer >= 2.8) {
+    if (state.autoTimer >= 3.2) {
       state.partnerBoarded = true;
-      state.frontLeftDoorOpen = false;
-      setTaxiDoors(taxi, { frontLeftOpen: false });
+      state.backLeftDoorOpen = false;
+      setTaxiDoors(taxi, { backLeftOpen: false });
       state.autoPhase = 'route';
       state.autoTimer = 0;
       state.autoWaypointIndex++;
       if (state.partnerBoarded) companion.reactToEvent('board');
-      showToast('PARTNER BOARDED AT PRESIDENCY', 'Continuing College Street → Netaji → Howrah Bridge');
+      showToast('PARTNER BOARDED AT PRESIDENCY', 'Heading to Hotel Maehan via Main Road U-turn');
     }
     return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
   }
@@ -545,10 +558,18 @@ function computeAutoDriveControl(dt) {
 
   const finalWp = TOUR_ROUTE[TOUR_ROUTE.length - 1];
   const distToFinal = Math.hypot(finalWp.x - state.lateral, finalWp.z - state.z);
-  if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 && distToFinal <= 2.6) {
+  if (state.autoWaypointIndex >= TOUR_ROUTE.length - 1 && distToFinal <= 2.4) {
     state.speed = 0;
     setAutoDrive(false);
-    showToast('TOUR COMPLETE', 'Crossed Howrah Bridge & parked by the roadside');
+    state.arrivedAtHotel = true;
+    hotelLandmark?.setCheckInVisible(true);
+    state.frontLeftDoorOpen = true;
+    setTaxiDoors(taxi, { frontLeftOpen: true });
+    showToast('ARRIVED AT HOTEL MAEHAN (BAY 4)', 'Exit taxi (Ctrl+B) & walk to the Hotel Maehan front door');
+    showCompanionBubble({
+      speaker: 'Driver 🚕',
+      text: 'We have arrived at Hotel Maehan, Bay 4! Please step out and head to the front door.',
+    });
     return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
   }
 
@@ -560,9 +581,9 @@ function computeAutoDriveControl(dt) {
         state.speed = 0;
         state.autoPhase = 'presidencyPickup';
         state.autoTimer = 0;
-        state.frontLeftDoorOpen = true;
-        setTaxiDoors(taxi, { frontLeftOpen: true });
-        showToast('PRESIDENCY UNIVERSITY', 'Stopping in front of Presidency to pick up your partner!');
+        state.backLeftDoorOpen = true;
+        setTaxiDoors(taxi, { backLeftOpen: true });
+        showToast('PRESIDENCY UNIVERSITY', 'Opening back-left door — partner is boarding!');
         return { accelerating: false, braking: true, reverse: false, steerInput: 0 };
       }
       break;
@@ -680,13 +701,19 @@ function syncPlayerModeUI() {
   document.body.classList.toggle('mode-human', isHumanLike);
   if (controls.boardPrompt) {
     if (state.mode === 'human') {
-      const nearest = getNearestBoardableTaxi();
-      const showPrompt = Boolean(nearest && nearest.dist <= 4.8);
-      if (showPrompt) {
-        controls.boardPrompt.innerHTML = `Press <kbd>Ctrl</kbd>+<kbd>B</kbd> to board <b>${nearest.label}</b>`;
+      if (state.arrivedAtHotel && !state.sunriseDone) {
+        controls.boardPrompt.innerHTML = 'Walk to the glowing <b>Hotel Maehan</b> front door to check in';
+        controls.boardPrompt.hidden = false;
+        document.querySelector('.companion-actions')?.classList.add('shifted');
+      } else {
+        const nearest = getNearestBoardableTaxi();
+        const showPrompt = Boolean(nearest && nearest.dist <= 4.8);
+        if (showPrompt) {
+          controls.boardPrompt.innerHTML = `Press <kbd>Ctrl</kbd>+<kbd>B</kbd> to board <b>${nearest.label}</b>`;
+        }
+        controls.boardPrompt.hidden = !showPrompt;
+        document.querySelector('.companion-actions')?.classList.toggle('shifted', showPrompt);
       }
-      controls.boardPrompt.hidden = !showPrompt;
-      document.querySelector('.companion-actions')?.classList.toggle('shifted', showPrompt);
     } else {
       controls.boardPrompt.hidden = true;
       document.querySelector('.companion-actions')?.classList.remove('shifted');
@@ -831,11 +858,25 @@ function updateHuman(dt) {
 
 function update(dt) {
   // Passive Income: +1 Mahen Coin every 40 seconds
-  state.passiveCoinTimer += dt;
-  if (state.passiveCoinTimer >= 40) {
-    state.passiveCoinTimer -= 40;
-    passengers.addCoins(1);
-    showToast('+1 MAHEN COIN', `${COIN_BADGE}1 Mahen Coin passive income (every 40s)`);
+  if (!state.introActive) {
+    state.passiveCoinTimer += dt;
+    if (state.passiveCoinTimer >= 40) {
+      state.passiveCoinTimer -= 40;
+      passengers.addCoins(1);
+      showToast('+1 MAHEN COIN', `${COIN_BADGE}1 Mahen Coin passive income (every 40s)`);
+    }
+    // Taxi Meter: -1 Mahen Coin per minute while in taxi and speedometer > 0 km/h (forward or reverse)
+    const meterSpeedKmh = Math.round(Math.abs(state.speed) * (60 / 96));
+    if (state.mode === 'taxi' && meterSpeedKmh > 0) {
+      state.taxiMeterTimer += dt;
+      if (state.taxiMeterTimer >= 60) {
+        state.taxiMeterTimer -= 60;
+        if (passengers.spendCoins(1)) {
+          syncVendorBalance();
+          showToast('-1 MAHEN COIN', `${COIN_BADGE}1 Mahen Coin taxi fare (1 MC / min while moving)`);
+        }
+      }
+    }
   }
   if (state.vendorCooldown > 0) {
     state.vendorCooldown = Math.max(0, state.vendorCooldown - dt);
@@ -859,23 +900,64 @@ function update(dt) {
     onHonk: trafficHorn,
   });
 
-  if (state.mode === 'human') {
+  if (state.mode === 'sunrise') {
+    const SUNRISE_DURATION = 5.5;
+    state.sunriseTimer += dt;
+    const p = Math.min(1, state.sunriseTimer / SUNRISE_DURATION);
+    road.setSunriseProgress(p, HOTEL_X + 22, HOTEL_Z - 6);
+    if (p >= 0.58 && !state.sunriseDayApplied) {
+      state.sunriseDayApplied = true;
+      openWorld?.setNightMode(false);
+      victoriaMemorial?.setNightMode(false);
+      collegeStreet?.setNightMode(false);
+      netajiMonument?.setNightMode(false);
+      hotelLandmark?.setNightMode(false);
+      edenGardens?.setNightMode(false);
+      stPaulsCathedral?.setNightMode(false);
+      howrahBridge?.setNightMode(false);
+      airport?.setNightMode(false);
+      traffic.setRainEnabled(false);
+      syncDayNightButton('day');
+    }
+    if (p >= 1) {
+      state.sunriseDone = true;
+      state.dayCount = 1;
+      state.mode = 'human';
+      syncPlayerModeUI();
+      showToast('DAY 1 · GOOD MORNING KOLKATA', 'Morning has arrived — Day 1 begins!');
+    }
+  } else if (state.mode === 'human' && !state.introActive) {
     updateHuman(dt);
+    if (state.arrivedAtHotel && !state.sunriseDone) {
+      const doorDist = Math.hypot(state.humanX - (HOTEL_X + 19.6), state.humanZ - (HOTEL_Z + 4.5));
+      if (doorDist <= 3.6) {
+        state.mode = 'sunrise';
+        state.sunriseTimer = 0;
+        state.sunriseDayApplied = false;
+        hotelLandmark?.setCheckInVisible(false);
+        syncPlayerModeUI();
+        showToast('NIGHT 0 COMPLETE · SUNRISE', 'Watching the sun rise among the trees...');
+      }
+    }
   } else if (state.mode === 'boarding') {
     state.boardTimer += dt;
     if (state.boardTimer >= 0.85) {
       state.mode = 'taxi';
       state.frontLeftDoorOpen = false;
       setTaxiDoors(taxi, { frontLeftOpen: false });
-      state.camera = 'driver';
-      resetLookForMode('driver');
-      if (controls.viewLabel) controls.viewLabel.textContent = 'DRIVER CAM';
+      state.camera = 'passengerWindow';
+      resetLookForMode('passengerWindow');
+      if (controls.viewLabel) controls.viewLabel.textContent = 'PASSENGER · WINDOW';
       syncPlayerModeUI();
       ensureMusicPlaying();
       syncMusicButton();
       if (state.partnerBoarded) companion.reactToEvent('board');
       if (state.pendingAirportAutoTour) {
         state.pendingAirportAutoTour = false;
+        state.musicTrackIndex = 0;
+        taxiRadio.pause();
+        ensureMusicPlaying();
+        syncMusicButton();
         setAutoDrive(true, { fromStart: true });
         showToast(`${state.chosenTaxiLabel.toUpperCase()} · AUTO-TOUR ON`, 'Departing Airport → Victoria → College St → Howrah');
       } else {
@@ -1121,6 +1203,15 @@ function setFirstPersonLook(originWorld, yaw, pitch, dist = 16) {
 
 function setCamera(dt) {
   const alpha = 1 - Math.exp(-CONFIG.cameraSmooth * dt);
+  if (state.mode === 'sunrise') {
+    const p = Math.min(1, state.sunriseTimer / 5.5);
+    const camPos = _humanTmp.set(HOTEL_X + 22, 2.6 + p * 0.6, HOTEL_Z - 6);
+    camera.position.lerp(camPos, Math.min(1, dt * 3 + 0.08));
+    chaseTarget.set(HOTEL_X + 95, 4 + p * 18, HOTEL_Z - 6);
+    camera.lookAt(chaseTarget);
+    road.update(camera.position, camera.position);
+    return;
+  }
   if (state.mode === 'human') {
     taxi.userData.body.visible = true;
     cabinInterior.group.visible = false;
@@ -1158,7 +1249,7 @@ function setCamera(dt) {
     const dur = state.mode === 'boarding' ? 0.85 : 0.75;
     const t = Math.min(1, state.boardTimer / dur);
     const smooth = t * t * (3 - 2 * t);
-    const seatPos = _boardSeatPos.copy(localToWorld(0.40, 1.35, -0.20));
+    const seatPos = _boardSeatPos.copy(localToWorld(0.42, 1.26, 0.62));
     const doorOut = getTaxiDoorWorldPos(_boardDoorPos);
     const outEye = _humanTmp.set(
       doorOut.x - Math.cos(state.heading) * 0.7,
@@ -1231,13 +1322,26 @@ function setCamera(dt) {
 
 function frame() {
   const rawDt = clock.getDelta();
-  if (rawDt > 1 / 40) slowFrameSeconds += Math.min(rawDt, 0.1);
-  else slowFrameSeconds = 0;
-  if (slowFrameSeconds >= 3 && qualityIndex > 0) {
-    qualityIndex--;
-    applyQuality();
-    slowFrameSeconds = 0;
-    showToast('RENDER QUALITY REDUCED', `Performance preset: ${qualityLevels[qualityIndex]}`);
+  if (state.introActive) {
+    state.introElapsed += rawDt;
+    if (!state.introCompiled && state.introElapsed >= 1.5) {
+      state.introCompiled = true;
+      try {
+        renderer.compile(scene, camera);
+      } catch {}
+      if (controls.introStatusText) {
+        controls.introStatusText.textContent = 'Kolkata Airport & Taxis ready — enjoy the flight!';
+      }
+    }
+  } else {
+    if (rawDt > 1 / 40) slowFrameSeconds += Math.min(rawDt, 0.1);
+    else slowFrameSeconds = 0;
+    if (slowFrameSeconds >= 3 && qualityIndex > 0) {
+      qualityIndex--;
+      applyQuality();
+      slowFrameSeconds = 0;
+      showToast('RENDER QUALITY REDUCED', `Performance preset: ${qualityLevels[qualityIndex]}`);
+    }
   }
   const dt = Math.min(rawDt, 0.04);
   if (!state.paused) update(dt);
@@ -1253,7 +1357,7 @@ function resetLookForMode(modeId) {
     state.orbitPitch = 0.26;
     state.orbitDistance = 6.0;
   } else if (modeId === 'passengerWindow') {
-    state.lookYaw = Math.PI * 0.42;
+    state.lookYaw = -0.16;
   } else {
     state.lookYaw = 0;
   }
@@ -1493,8 +1597,9 @@ syncDayNightButton();
 controls.dayNight?.addEventListener('click', toggleTimeOfDay);
 
 const MUSIC_TRACKS = [
-  { title: 'Echoes of Solitude', src: './music/Echoes%20of%20Solitude%20.wav' },
+  { title: 'ধিনাক ড্রিপ', src: `./music/${encodeURIComponent('ধিনাক ড্রিপ.wav')}` },
   { title: 'Maa Elen Ghore', src: './music/Maa%20Elen%20Ghore%20.wav' },
+  { title: 'Echoes of Solitude', src: './music/Echoes%20of%20Solitude%20.wav' },
 ];
 const taxiRadio = new Audio();
 taxiRadio.preload = 'none';
@@ -1637,6 +1742,10 @@ window.addEventListener('keydown', (event) => {
   ensureMusicPlaying();
   if (state.partnerBoarded) companion.greetPlayer();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
+  if (state.introActive && (event.key === ' ' || event.key === 'Enter' || event.key === 'Escape') && !event.repeat) {
+    finishIntro();
+    return;
+  }
   if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     if (!event.repeat) {
       const side = event.key === 'ArrowLeft' ? 'left' : 'right';
@@ -1833,5 +1942,7 @@ controls.highFiveButton?.addEventListener('click', () => {
   controls.highFiveButton.blur();
 });
 syncPlayerModeUI();
-showToast('KOLKATA AIRPORT (CCU) · ARRIVALS', 'Head right down the ramp to Taxi Parking & board any of the 7 taxis (Ctrl+B)');
+if (!state.introActive) {
+  showToast('NIGHT 0 · KOLKATA AIRPORT (CCU)', 'Head right down the ramp to Taxi Parking & board any of the 7 taxis (Ctrl+B)');
+}
 requestAnimationFrame(frame);

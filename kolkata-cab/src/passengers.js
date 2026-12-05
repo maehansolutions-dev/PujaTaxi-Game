@@ -131,7 +131,7 @@ export function createPassengerSystem(scene, config, onEvent = () => {}) {
   scene.add(waiting, pickupMarker, destinationMarker);
   destinationMarker.visible = false;
 
-  let wallet = 0;
+  let wallet = 10;
   let trip = null;
   let passenger = null;
   let boarding = null;

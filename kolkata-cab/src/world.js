@@ -820,9 +820,55 @@ export function createWorld(scene, renderer) {
     renderer.toneMappingExposure = CONFIG.exposure;
   }
 
+  const sunriseSun = new THREE.Mesh(
+    new THREE.SphereGeometry(14, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffb347, fog: false })
+  );
+  sunriseSun.visible = false;
+  scene.add(sunriseSun);
+
+  const _cNight = new THREE.Color(HORIZON_COLOUR);
+  const _cDawn = new THREE.Color(0xe07a3c);
+  const _cDay = new THREE.Color(DAY_HORIZON_COLOUR);
+  const _cTmp = new THREE.Color();
+  const _cGroundNight = new THREE.Color(0x161b22);
+  const _cGroundDay = new THREE.Color(0x646e62);
+
+  function setSunriseProgress(p, focusX = 0, focusZ = 0) {
+    const t = THREE.MathUtils.clamp(p, 0, 1);
+    if (t >= 1) {
+      sunriseSun.visible = false;
+      applyMode('day');
+      return;
+    }
+    sunriseSun.visible = true;
+    sunriseSun.position.set(focusX + 170, THREE.MathUtils.lerp(-8, 42, t), focusZ - 6);
+    if (t < 0.48) {
+      _cTmp.copy(_cNight).lerp(_cDawn, t / 0.48);
+    } else {
+      _cTmp.copy(_cDawn).lerp(_cDay, (t - 0.48) / 0.52);
+    }
+    scene.background = _cTmp.clone();
+    nightFog.color.copy(_cTmp);
+    scene.fog = nightFog;
+
+    hemiLight.color.copy(_cTmp).lerp(_cDay, 0.35);
+    hemiLight.intensity = THREE.MathUtils.lerp(0.65, 2.15, t);
+    ambientLight.intensity = THREE.MathUtils.lerp(0.28, 1.05, t);
+    sunOrMoon.color.setHex(t < 0.6 ? 0xffa45b : 0xfff4dc);
+    sunOrMoon.intensity = THREE.MathUtils.lerp(0.85, 1.85, t);
+    groundMaterial.color.copy(_cGroundNight).lerp(_cGroundDay, t);
+    streetWarmLeft.intensity = THREE.MathUtils.lerp(18, 0, t);
+    streetWarmRight.intensity = THREE.MathUtils.lerp(18, 0, t);
+    CONFIG.exposure = THREE.MathUtils.lerp(1.12, 1.0, t);
+    renderer.toneMappingExposure = CONFIG.exposure;
+    cloudFlock.setVisible(t > 0.35);
+  }
+
   const shadowTarget = new THREE.Vector3();
   return {
     setTimeOfDay: applyMode,
+    setSunriseProgress,
     getTimeOfDay: () => mode,
     setQuality(quality) {
       const low = quality === 'low';

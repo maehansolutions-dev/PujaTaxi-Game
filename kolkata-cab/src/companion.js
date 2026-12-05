@@ -214,6 +214,32 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
   const companionLight = new THREE.PointLight(0xffdfb8, 1.8, 6.0, 1.5);
   companionLight.position.set(0, 1.75, 0.75);
   root.add(companionLight);
+
+  // Rolling suitcase held by partner while waiting at College Street (Presidency)
+  const suitcase = new THREE.Group();
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.25 });
+  const trimBagMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
+  const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.36), bagMat);
+  bagBody.position.y = 0.32;
+  const handleBarL = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 6), trimBagMat);
+  handleBarL.position.set(0, 0.74, -0.07);
+  const handleBarR = handleBarL.clone();
+  handleBarR.position.z = 0.07;
+  const handleGrip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), trimBagMat);
+  handleGrip.position.set(0, 0.92, 0);
+  suitcase.add(bagBody, handleBarL, handleBarR, handleGrip);
+  for (const wx of [-0.08, 0.08]) {
+    for (const wz of [-0.13, 0.13]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.025, 8), trimBagMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.032, wz);
+      suitcase.add(wheel);
+    }
+  }
+  suitcase.position.set(0.34, 0, 0.06);
+  suitcase.visible = false;
+  root.add(suitcase);
+
   scene.add(root);
 
   let model = null;
@@ -568,11 +594,12 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     if (mode === 'taxi') {
       state.seated = true;
       root.visible = true;
+      suitcase.visible = false;
       companionLight.intensity = isNight ? 1.2 : 0;
       const sinH = Math.sin(taxiHeading);
       const cosH = Math.cos(taxiHeading);
       const lx = -0.38;
-      const lz = -0.26;
+      const lz = 0.56;
       root.position.set(
         taxiPos.x + lx * cosH + lz * sinH,
         taxiPos.y - 0.18,
@@ -631,28 +658,45 @@ export function createCompanionSystem(scene, { onSpeak } = {}) {
     }
 
     root.visible = true;
+    suitcase.visible = false;
     companionLight.intensity = isNight ? 1.8 : 0.25;
 
     if (waitingAtPresidency) {
       if (state.seated) state.seated = false;
+      suitcase.visible = true;
       const waitX = -85.0;
       const waitZ = -282.0;
       if (boardingTaxi) {
-        const doorX = taxiPos.x - Math.cos(taxiHeading) * 1.25;
-        const doorZ = taxiPos.z + Math.sin(taxiHeading) * 1.25;
-        state.goalX = doorX;
-        state.goalZ = doorZ;
+        const sinH = Math.sin(taxiHeading);
+        const cosH = Math.cos(taxiHeading);
+        // Walk to the back-left door first, then step inward onto the back-left seat
+        const doorX = taxiPos.x - 1.28 * cosH + 0.56 * sinH;
+        const doorZ = taxiPos.z + 1.28 * sinH + 0.56 * cosH;
+        const seatX = taxiPos.x - 0.38 * cosH + 0.56 * sinH;
+        const seatZ = taxiPos.z + 0.38 * sinH + 0.56 * cosH;
+        const distDoor = Math.hypot(doorX - state.x, doorZ - state.z);
+        if (!state.reachedDoor && distDoor > 0.35) {
+          state.goalX = doorX;
+          state.goalZ = doorZ;
+        } else {
+          state.reachedDoor = true;
+          state.goalX = seatX;
+          state.goalZ = seatZ;
+        }
         const dxB = state.goalX - state.x;
         const dzB = state.goalZ - state.z;
         const dB = Math.hypot(dxB, dzB);
-        if (dB > 0.35) {
-          const step = Math.min(dB, 2.4 * dt);
+        if (dB > 0.18) {
+          const step = Math.min(dB, 2.5 * dt);
           state.x += (dxB / dB) * step;
           state.z += (dzB / dB) * step;
           state.walkPhase += dt * 6.5;
           state.yaw = Math.atan2(dxB, dzB);
+        } else {
+          state.yaw = taxiHeading + Math.PI;
         }
       } else {
+        state.reachedDoor = false;
         state.x = waitX;
         state.z = waitZ;
         state.goalX = waitX;
