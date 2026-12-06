@@ -26,6 +26,7 @@ import { createCollegeStreetCorridor } from './src/collegeStreet.js';
 import { createNetajiMonument } from './src/netajiMonument.js';
 import { createHotelLandmark } from './src/hotel.js';
 import { createMallLandmark } from './src/mall.js';
+import { createPujoMelaLandmark } from './src/pujoMela.js';
 import { createEdenGardensLandmark } from './src/edenGardens.js';
 import { createStPaulsCathedralLandmark } from './src/stPaulsCathedral.js';
 import { createHowrahBridgeLandmark } from './src/howrahBridge.js';
@@ -83,6 +84,8 @@ const hotelLandmark = createHotelLandmark(scene);
 hotelLandmark.setNightMode(road.getTimeOfDay() === 'night');
 const mallLandmark = createMallLandmark(scene);
 mallLandmark.setNightMode(road.getTimeOfDay() === 'night');
+const pujoMelaLandmark = createPujoMelaLandmark(scene);
+pujoMelaLandmark.setNightMode(road.getTimeOfDay() === 'night');
 const edenGardens = createEdenGardensLandmark(scene);
 edenGardens.setNightMode(road.getTimeOfDay() === 'night');
 const stPaulsCathedral = createStPaulsCathedralLandmark(scene);
@@ -919,6 +922,7 @@ function update(dt) {
       netajiMonument?.setNightMode(false);
       hotelLandmark?.setNightMode(false);
       mallLandmark?.setNightMode(false);
+      pujoMelaLandmark?.setNightMode(false);
       edenGardens?.setNightMode(false);
       stPaulsCathedral?.setNightMode(false);
       howrahBridge?.setNightMode(false);
@@ -1136,6 +1140,7 @@ function update(dt) {
   collegeStreet?.update?.(dt, performance.now() * 0.001);
   howrahBridge?.update?.(dt, performance.now() * 0.001);
   hotelLandmark?.update?.(dt, focusX, focusZ);
+  pujoMelaLandmark?.update?.(dt, performance.now() * 0.001);
   passengers.update(state.lateral, state.z, state.speed, dt);
   companion.update({
     dt,
@@ -1621,6 +1626,7 @@ function toggleTimeOfDay() {
   netajiMonument?.setNightMode(nextMode === 'night');
   hotelLandmark?.setNightMode(nextMode === 'night');
   mallLandmark?.setNightMode(nextMode === 'night');
+  pujoMelaLandmark?.setNightMode(nextMode === 'night');
   edenGardens?.setNightMode(nextMode === 'night');
   stPaulsCathedral?.setNightMode(nextMode === 'night');
   howrahBridge?.setNightMode(nextMode === 'night');
