@@ -16,6 +16,10 @@ import {
   HOWRAH_BRIDGE_START_Z,
   HOWRAH_BRIDGE_Z,
   NETAJI_CROSSING_Z,
+  PUJO_MELA_MAX_X,
+  PUJO_MELA_MIN_X,
+  PUJO_MELA_NORTH_Z,
+  PUJO_MELA_SOUTH_Z,
   ROAD_ALLEY_OFFSET,
   ROAD_BLOCK_SPACING,
   STPAUL_X,
@@ -138,14 +142,18 @@ export function createHud(config, onCredit = () => {}) {
       const bz = b * ROAD_BLOCK_SPACING;
       const cyCross = cy + (bz - playerZ) * scale;
       const cxCross = cx + (roadCenterX(bz) - playerX) * scale;
+      const clipCrossEast = bz <= PUJO_MELA_SOUTH_Z + 12 && bz >= PUJO_MELA_NORTH_Z - 12;
+      const crossW = clipCrossEast ? (CROSS_STREET_LENGTH / 2) * scale : CROSS_STREET_LENGTH * scale;
       targetCtx.fillStyle = '#6a6d65';
-      targetCtx.fillRect(cxCross - (CROSS_STREET_LENGTH / 2) * scale, cyCross - (CROSS_STREET_WIDTH / 2) * scale, CROSS_STREET_LENGTH * scale, CROSS_STREET_WIDTH * scale);
+      targetCtx.fillRect(cxCross - (CROSS_STREET_LENGTH / 2) * scale, cyCross - (CROSS_STREET_WIDTH / 2) * scale, crossW, CROSS_STREET_WIDTH * scale);
 
       const az = bz - ROAD_ALLEY_OFFSET;
       const cyAlley = cy + (az - playerZ) * scale;
       const cxAlley = cx + (roadCenterX(az) - playerX) * scale;
+      const clipAlleyEast = az <= PUJO_MELA_SOUTH_Z + 12 && az >= PUJO_MELA_NORTH_Z - 12;
+      const alleyW = clipAlleyEast ? (ALLEY_LENGTH / 2) * scale : ALLEY_LENGTH * scale;
       targetCtx.fillStyle = '#585c56';
-      targetCtx.fillRect(cxAlley - (ALLEY_LENGTH / 2) * scale, cyAlley - (ALLEY_WIDTH / 2) * scale, ALLEY_LENGTH * scale, ALLEY_WIDTH * scale);
+      targetCtx.fillRect(cxAlley - (ALLEY_LENGTH / 2) * scale, cyAlley - (ALLEY_WIDTH / 2) * scale, alleyW, ALLEY_WIDTH * scale);
     }
 
     // Victoria Road & Memorial Garden
@@ -280,6 +288,26 @@ export function createHud(config, onCredit = () => {}) {
     targetCtx.fillRect(bX - 11 * scale, bTopY, 22 * scale, bBotY - bTopY);
     targetCtx.fillStyle = '#4f555b';
     targetCtx.fillRect(bX - 9 * scale, bTopY, 18 * scale, bBotY - bTopY);
+    // Pujo Mela Prangan (east of Howrah Bridge end, opposite Howrah Station, bordering Ganga River)
+    const mLeftX = cx + (PUJO_MELA_MIN_X - playerX) * scale;
+    const mTopY = cy + (PUJO_MELA_NORTH_Z - playerZ) * scale;
+    const mBotY = cy + (PUJO_MELA_SOUTH_Z - playerZ) * scale;
+    const mW = (PUJO_MELA_MAX_X - PUJO_MELA_MIN_X) * scale;
+    const mH = mBotY - mTopY;
+    targetCtx.fillStyle = '#3b4a26';
+    targetCtx.fillRect(mLeftX, mTopY, mW, mH);
+    targetCtx.strokeStyle = '#f59e0b';
+    targetCtx.lineWidth = 1.4;
+    targetCtx.strokeRect(mLeftX, mTopY, mW, mH);
+
+    // Pandal & Ghat markers inside Mela Prangan
+    targetCtx.fillStyle = '#f59e0b';
+    targetCtx.fillRect(cx + (62 - playerX) * scale, cy + (-955 - playerZ) * scale, 22 * scale, 22 * scale);
+    targetCtx.fillStyle = '#d6d3d1';
+    targetCtx.fillRect(cx + (54 - playerX) * scale, mBotY - 6 * scale, 28 * scale, 10 * scale);
+    targetCtx.fillStyle = '#92400e';
+    targetCtx.fillRect(cx + (64 - playerX) * scale, mBotY + 7 * scale, 10 * scale, 5 * scale);
+
     if (showLabels) {
       targetCtx.font = '600 11px "DM Mono", monospace';
       targetCtx.textAlign = 'center';
@@ -289,6 +317,10 @@ export function createHud(config, onCredit = () => {}) {
       targetCtx.fillText('HOWRAH BRIDGE', bX + 75 * scale, cy + (HOWRAH_BRIDGE_Z - playerZ) * scale);
       targetCtx.fillStyle = '#f29f8d';
       targetCtx.fillText('HOWRAH STATION', cx + (-64 - playerX) * scale, cy + (GANGA_NORTH_BANK_Z - 32 - playerZ) * scale);
+      targetCtx.fillStyle = '#fde68a';
+      targetCtx.fillText('MELA PRANGAN', cx + (78 - playerX) * scale, cy + (-935 - playerZ) * scale);
+      targetCtx.fillStyle = '#93c5fd';
+      targetCtx.fillText('GHAT & BOAT', cx + (68 - playerX) * scale, mBotY + 18);
     }
 
     // Green GPS route along the road when a passenger is on board

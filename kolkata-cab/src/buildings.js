@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRPORT_MAX_Z, AIRPORT_MIN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_Z, MALL_Z, STPAUL_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_Z, AIRPORT_MIN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_Z, MALL_Z, PUJO_MELA_NORTH_Z, PUJO_MELA_SOUTH_Z, STPAUL_Z, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 export const DEFAULT_BUILDING_MODELS = [
@@ -290,6 +290,11 @@ export function createBuildingLoopSystem(
         }
         // Keep the Howrah Station riverfront vista clear on the west (-1) side just past the bridge
         if (slot.side === -1 && slot.z < GANGA_NORTH_BANK_Z && slot.z >= GANGA_NORTH_BANK_Z - 75) {
+          slot.root.visible = false;
+          continue;
+        }
+        // Keep the Pujo Mela Prangan clear on the east (+1) side opposite Howrah Station
+        if (slot.side === 1 && slot.z <= PUJO_MELA_SOUTH_Z + 12 && slot.z >= PUJO_MELA_NORTH_Z - 12) {
           slot.root.visible = false;
           continue;
         }

@@ -373,7 +373,7 @@
 import * as THREE from 'three';
 import { DEFAULT_BUILDING_MODELS } from './buildings.js';
 import { DEFAULT_TREE_MODELS, normalizeTreeModel } from './trees.js';
-import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_X, HOTEL_Z, MALL_Z, NETAJI_CROSSING_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
+import { AIRPORT_MAX_X, AIRPORT_MAX_Z, AIRPORT_MIN_X, AIRPORT_MIN_Z, ALLEY_LENGTH, ALLEY_WIDTH, COLLEGE_CROSSING_Z, COLLEGE_MERGE_Z, COLLEGE_STREET_WIDTH, COLLEGE_STREET_X, COLLEGE_TURN_Z, CROSS_STREET_LENGTH, CROSS_STREET_WIDTH, EDEN_X, EDEN_Z, GANGA_NORTH_BANK_Z, GANGA_SOUTH_BANK_Z, HOTEL_X, HOTEL_Z, MALL_Z, NETAJI_CROSSING_Z, PUJO_MELA_NORTH_Z, PUJO_MELA_SOUTH_Z, ROAD_ALLEY_OFFSET, ROAD_BLOCK_SPACING, STPAUL_X, STPAUL_Z, VICTORIA_PLAZA_Z, VICTORIA_ROAD_WIDTH, VICTORIA_ROAD_X, VICTORIA_TURN_Z, collegeStreetAngle, collegeStreetCenterX, getFlyoverCenterX, isOverGangaRiver, isRoadOpening, roadAngle, roadCenterX } from './roadLayout.js';
 import { loadGLTF } from './gltfCache.js';
 
 const INTERSECTION_SPACING = ROAD_BLOCK_SPACING;
@@ -651,13 +651,23 @@ export function createOpenWorldNetwork(scene, config) {
     const clipCollegeSide = i <= -2 && i >= -5;
     const crossLeftX = clipCollegeSide ? -46 : -CROSS_STREET_LENGTH / 2;
     const crossRightX = clipVictoriaCross ? 12 : clipHotelCross ? 42 : CROSS_STREET_LENGTH / 2;
-    const crossLen = crossRightX - crossLeftX;
-    const crossOffsetX = (crossLeftX + crossRightX) / 2;
-    const crossStreet = new THREE.Mesh(new THREE.PlaneGeometry(crossLen, CROSS_STREET_WIDTH), mainStreetMat);
-    crossStreet.rotation.x = -Math.PI / 2;
-    crossStreet.position.set(crossOffsetX, 0.008, 0);
-    crossStreet.receiveShadow = true;
-    nodeGroup.add(crossStreet);
+    const crossWestLen = Math.max(0, -crossLeftX);
+    if (crossWestLen > 0.5) {
+      const crossWest = new THREE.Mesh(new THREE.PlaneGeometry(crossWestLen, CROSS_STREET_WIDTH), mainStreetMat);
+      crossWest.rotation.x = -Math.PI / 2;
+      crossWest.position.set(crossLeftX + crossWestLen / 2, 0.008, 0);
+      crossWest.receiveShadow = true;
+      nodeGroup.add(crossWest);
+    }
+    const crossEastLen = Math.max(0, crossRightX);
+    if (crossEastLen > 0.5) {
+      const crossEast = new THREE.Mesh(new THREE.PlaneGeometry(crossEastLen, CROSS_STREET_WIDTH), mainStreetMat);
+      crossEast.rotation.x = -Math.PI / 2;
+      crossEast.position.set(crossEastLen / 2, 0.008, 0);
+      crossEast.receiveShadow = true;
+      crossEast.userData.isEastCross = true;
+      nodeGroup.add(crossEast);
+    }
 
     // Continuous sidewalks and curbs on left & right of the main avenue (never crossing x = -12.3..+12.3).
     const aveEdge = config.roadHalfWidth + config.footpathWidth;
@@ -701,6 +711,7 @@ export function createOpenWorldNetwork(scene, config) {
       if (Math.abs(dx) < 11) continue;
       const dash = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.02, 0.14), laneDashMat);
       dash.position.set(dx, 0.012, 0);
+      if (dx > 0) dash.userData.isEastCross = true;
       nodeGroup.add(dash);
     }
     for (let dx = -104; dx <= 104; dx += 13) {
@@ -941,13 +952,14 @@ export function createOpenWorldNetwork(scene, config) {
     if (Math.abs(lx) <= mainHalfWidth) return true;
     if (isOverGangaRiver(z)) return false;
     const mod80 = ((z % INTERSECTION_SPACING) + INTERSECTION_SPACING) % INTERSECTION_SPACING;
+    const inEastMelaZone = lx > mainHalfWidth && z <= PUJO_MELA_SOUTH_Z + 12 && z >= PUJO_MELA_NORTH_Z - 12;
     const distCross = Math.min(mod80, INTERSECTION_SPACING - mod80);
     const crossCenterLimit = CROSS_STREET_LENGTH / 2 - config.collisionHalfLength;
-    if (distCross <= (CROSS_STREET_WIDTH - config.collisionHalfWidth * 2) / 2 && Math.abs(lx) <= crossCenterLimit) return true;
+    if (!inEastMelaZone && distCross <= (CROSS_STREET_WIDTH - config.collisionHalfWidth * 2) / 2 && Math.abs(lx) <= crossCenterLimit) return true;
 
     const distAlley = Math.abs(mod80 - ALLEY_SPACING);
     const alleyCenterLimit = ALLEY_LENGTH / 2 - config.collisionHalfLength;
-    if (distAlley <= (ALLEY_WIDTH - config.collisionHalfWidth * 2) / 2 && Math.abs(lx) <= alleyCenterLimit) return true;
+    if (!inEastMelaZone && distAlley <= (ALLEY_WIDTH - config.collisionHalfWidth * 2) / 2 && Math.abs(lx) <= alleyCenterLimit) return true;
 
     // Victoria Road (1st left turn after taking 2nd right at z = -80) & Memorial turnaround plaza
     if (
@@ -1071,12 +1083,15 @@ export function createOpenWorldNetwork(scene, config) {
           Math.abs(n.z - (-560)) < 14 ||
           (n.z <= GANGA_NORTH_BANK_Z + 10 && n.z >= GANGA_NORTH_BANK_Z - 75);
         const overlapsEastMall = Math.abs(n.z - (-480)) < 14;
+        const overlapsEastMela = n.z <= PUJO_MELA_SOUTH_Z + 12 && n.z >= PUJO_MELA_NORTH_Z - 12;
         for (const child of n.nodeGroup.children) {
           if (child.position.x < -14) {
             child.visible = !overlapsWestLandmark;
+          } else if (overlapsEastMela && (child.userData.isEastCross || child.userData.isEastAlley || child.position.x > 8)) {
+            child.visible = false;
           } else if (overlapsEastMall && (child.userData.isEastAlley || child.position.x > 8)) {
             child.visible = false;
-          } else if (child.userData.isEastAlley || child.position.x > 8) {
+          } else if (child.userData.isEastCross || child.userData.isEastAlley || child.position.x > 8) {
             child.visible = true;
           }
         }

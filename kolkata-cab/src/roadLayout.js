@@ -54,6 +54,11 @@ export const HOWRAH_BRIDGE_END_Z = -905;
 export const HOWRAH_BRIDGE_Z = (HOWRAH_BRIDGE_START_Z + HOWRAH_BRIDGE_END_Z) / 2;
 export const HOWRAH_BRIDGE_DECK_Y = 4.6;
 
+export const PUJO_MELA_MIN_X = 12;
+export const PUJO_MELA_MAX_X = 155;
+export const PUJO_MELA_SOUTH_Z = GANGA_NORTH_BANK_Z;
+export const PUJO_MELA_NORTH_Z = -1025;
+
 export const AIRPORT_MIN_X = -130;
 export const AIRPORT_MAX_X = -12.5;
 export const AIRPORT_MIN_Z = 2;
